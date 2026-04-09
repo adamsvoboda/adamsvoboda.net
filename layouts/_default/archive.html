@@ -1,0 +1,17 @@
+{{ define "main" }}
+  <h1>{{ .Title }}</h1>
+  {{ .Content }}
+  {{ $posts := where .Site.RegularPages "Section" "posts" }}
+  {{ $posts := where $posts ".Params.type" "!=" "daily" }}
+  {{ range $posts.GroupByDate "2006" "desc" }}
+    <h2 class="archive-year">{{ .Key }}</h2>
+    <ul class="archive-list">
+      {{ range .Pages.ByDate.Reverse }}
+        <li>
+          <span class="archive-date">{{ .Date.Format "Jan 2" }}</span>
+          <a href="{{ .RelPermalink }}">{{ .Title }}</a>
+        </li>
+      {{ end }}
+    </ul>
+  {{ end }}
+{{ end }}

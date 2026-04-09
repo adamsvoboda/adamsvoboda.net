@@ -1,0 +1,15 @@
+{{- $page := . -}}
+{{- $hideDate := false -}}
+{{- if reflect.IsMap . -}}
+  {{- $page = .Page -}}
+  {{- $hideDate = .hideDate -}}
+{{- end -}}
+<article class="post-card">
+  <h3><a href="{{ $page.RelPermalink }}">{{ $page.Title }}</a></h3>
+  {{- if $hideDate -}}
+    {{- partial "post-meta.html" (dict "Page" $page "hideDate" true) -}}
+  {{- else -}}
+    {{- partial "post-meta.html" $page -}}
+  {{- end -}}
+  <p class="post-summary">{{ $page.Summary | plainify | truncate 200 }}</p>
+</article>

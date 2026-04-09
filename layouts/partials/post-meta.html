@@ -1,0 +1,17 @@
+<div class="post-meta">
+  {{- $page := . -}}
+  {{- $hideDate := false -}}
+  {{- if reflect.IsMap . -}}
+    {{- $page = .Page -}}
+    {{- $hideDate = .hideDate -}}
+  {{- end -}}
+  {{- if not $hideDate }}
+  <time datetime="{{ $page.Date.Format "2006-01-02" }}">{{ $page.Date.Format "January 2, 2006" }}</time>
+  {{- end -}}
+  {{- with $page.Params.tags }}
+    {{- if not $hideDate }}<span class="meta-sep">·</span>{{ end }}
+    {{- range $i, $tag := . }}
+      {{- if $i }}, {{ end }}<a href="{{ "/tags/" | relLangURL }}{{ $tag | urlize }}/" class="tag">{{ $tag }}</a>
+    {{- end }}
+  {{- end }}
+</div>

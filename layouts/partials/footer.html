@@ -1,0 +1,7 @@
+<footer class="site-footer">
+  <div class="container">
+    <p>&copy; {{ now.Year }} {{ .Site.Params.author }}</p>
+  </div>
+</footer>
+{{- $js := resources.Get "js/theme-toggle.js" | minify | fingerprint }}
+<script defer src="{{ $js.RelPermalink }}"></script>

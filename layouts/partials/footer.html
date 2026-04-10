@@ -5,3 +5,4 @@
 </footer>
 {{- $js := resources.Get "js/theme-toggle.js" | minify | fingerprint }}
 <script defer src="{{ $js.RelPermalink }}"></script>
+<script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "fe488175fd384df5ab75dc87fb6435c3"}'></script>

@@ -104,6 +104,16 @@ main.container {
   padding-bottom: 3rem;
 }
 
+main.container:has(.content-with-toc),
+main.container:has(.homepage-with-sidebar) {
+  max-width: 1100px;
+}
+
+body:has(.content-with-toc) .header-inner,
+body:has(.homepage-with-sidebar) .header-inner {
+  max-width: 1100px;
+}
+
 /* ============================================
    Site Header & Navigation
    ============================================ */
@@ -163,6 +173,59 @@ main.container {
 
 #theme-toggle:hover {
   color: var(--text);
+}
+
+/* ============================================
+   Homepage Sidebar Layout
+   ============================================ */
+
+.homepage-with-sidebar {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: 0 2.5rem;
+  align-items: start;
+}
+
+.homepage-with-sidebar > .toc {
+  position: sticky;
+  top: 1.5rem;
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  padding-top: 0.5rem;
+}
+
+.toc-year {
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--text);
+  margin-top: 0.8rem;
+}
+
+.toc-year:first-child {
+  margin-top: 0;
+}
+
+.toc-month {
+  display: block;
+  padding: 0.15em 0;
+  padding-left: 0.6rem;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 0.8rem;
+  border-left: 2px solid transparent;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.toc-month:hover {
+  color: var(--accent);
+  border-left-color: var(--accent);
+}
+
+.month-anchor {
+  height: 0;
+  margin: 0;
+  padding: 0;
+  scroll-margin-top: 1.5rem;
 }
 
 /* ============================================
@@ -316,6 +379,119 @@ main.container {
 .post-body h1 { font-size: 1.6rem; }
 .post-body h2 { font-size: 1.35rem; }
 .post-body h3 { font-size: 1.15rem; }
+
+/* ============================================
+   Table of Contents Sidebar
+   ============================================ */
+
+.content-with-toc {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 0 2.5rem;
+  align-items: start;
+}
+
+.content-with-toc .post-header {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.content-with-toc .toc {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.content-with-toc .post-body {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.toc {
+  position: sticky;
+  top: 1.5rem;
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  padding-right: 1rem;
+}
+
+.toc #TableOfContents {
+  margin: 0;
+  padding: 0;
+}
+
+.toc #TableOfContents ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.toc #TableOfContents > ul > li > ul {
+  padding-left: 0.8rem;
+}
+
+.toc #TableOfContents > ul > li > ul > li > ul {
+  padding-left: 0.8rem;
+}
+
+.toc #TableOfContents a {
+  display: block;
+  padding: 0.2em 0;
+  color: var(--text-muted);
+  text-decoration: none;
+  border-left: 2px solid transparent;
+  padding-left: 0.6rem;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.toc #TableOfContents a:hover {
+  color: var(--accent);
+  border-left-color: var(--accent);
+}
+
+.toc #TableOfContents a.active {
+  color: var(--accent);
+  border-left-color: var(--accent);
+  font-weight: 500;
+}
+
+.toc-comments {
+  display: block;
+  padding: 0.2em 0;
+  margin-left: 0.8rem;
+  padding-left: 0.6rem;
+  border-left: 2px solid transparent;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 0.8rem;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.toc-comments:hover {
+  color: var(--accent);
+  border-left-color: var(--accent);
+}
+
+.toc::-webkit-scrollbar {
+  width: 3px;
+}
+
+.toc::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+/* ============================================
+   Comments (Giscus)
+   ============================================ */
+
+.comments {
+  margin-top: 3rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--border);
+}
 
 /* ============================================
    Images
@@ -549,6 +725,27 @@ li {
 
   .archive-date {
     width: auto;
+  }
+}
+
+@media (max-width: 1100px) {
+  main.container:has(.content-with-toc),
+  main.container:has(.homepage-with-sidebar) {
+    max-width: 700px;
+  }
+
+  body:has(.content-with-toc) .header-inner,
+  body:has(.homepage-with-sidebar) .header-inner {
+    max-width: 700px;
+  }
+
+  .content-with-toc,
+  .homepage-with-sidebar {
+    display: block;
+  }
+
+  .toc {
+    display: none;
   }
 }
 

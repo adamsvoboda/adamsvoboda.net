@@ -24,6 +24,10 @@ summaryLength = 50
     noClasses = false
     lineNos = false
     guessSyntax = true
+  [markup.tableOfContents]
+    startLevel = 1
+    endLevel = 3
+    ordered = false
 
 [outputs]
   home = ["HTML"]

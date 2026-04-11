@@ -1,7 +1,7 @@
 ---
 title: "How Interview Cheating Tools Hide from Zoom"
 url: "/how-interview-cheating-tools-hide-from-zoom/"
-date: 2025-03-25T00:00:00Z
+date: 2025-08-20T00:00:00Z
 type: long
 draft: false
 tags: [cyber]

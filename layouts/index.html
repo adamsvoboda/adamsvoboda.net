@@ -1,39 +1,46 @@
 {{ define "main" }}
   {{ $paginator := .Paginate (where .Site.RegularPages "Section" "posts") }}
-  {{ range $paginator.Pages.GroupByDate "January 2006" "desc" }}
-    <section class="month-group">
-      <h2 class="month-heading">{{ .Key }}</h2>
-      {{ $.Scratch.Set "prevWeek" "" }}
-      {{ range .Pages.GroupByDate "Monday, January 2" "desc" }}
-        {{ $firstPage := index .Pages 0 }}
-        {{ $thisWeek := $firstPage.Date.Format "2006-W01" }}
-        {{ $prevWeek := $.Scratch.Get "prevWeek" }}
-        {{ if and (ne $prevWeek "") (ne $prevWeek $thisWeek) }}
-          <hr class="week-sep">
-        {{ end }}
-        {{ $.Scratch.Set "prevWeek" $thisWeek }}
-        <section class="day-group">
-          {{ $isoDate := $firstPage.Date.Format "2006-01-02" }}
-          <h3 class="day-heading" data-date="{{ $isoDate }}">{{ .Key }}</h3>
-          {{ range .Pages }}
-            {{ if eq (.Params.type | default "long") "daily" }}
-              <article class="daily-post">
-                {{ with .Params.link }}
-                  <h3><a href="{{ . }}" rel="noopener" target="_blank">{{ $.Title }}</a></h3>
-                {{ else }}
-                  <h3><a href="{{ .RelPermalink }}">{{ .Title }}</a></h3>
-                {{ end }}
-                {{- partial "post-meta.html" (dict "Page" . "hideDate" true) -}}
-                <div class="post-content">{{ .Content }}</div>
-              </article>
-            {{ else }}
-              {{- partial "post-card.html" (dict "Page" . "hideDate" true) -}}
-            {{ end }}
+  <div class="homepage-with-sidebar">
+    <aside class="toc" aria-label="Timeline navigation">
+      <nav>
+        {{ $.Scratch.Set "sidebarPrevYear" "" }}
+        {{ range $paginator.Pages.GroupByDate "January 2006" "desc" }}
+          {{ $firstPage := index .Pages 0 }}
+          {{ $year := $firstPage.Date.Format "2006" }}
+          {{ $monthSlug := $firstPage.Date.Format "January-2006" | lower }}
+          {{ if ne $year ($.Scratch.Get "sidebarPrevYear") }}
+            <div class="toc-year">{{ $year }}</div>
+            {{ $.Scratch.Set "sidebarPrevYear" $year }}
           {{ end }}
-        </section>
+          <a href="#{{ $monthSlug }}" class="toc-month">{{ $firstPage.Date.Format "January" }}</a>
+        {{ end }}
+      </nav>
+    </aside>
+    <div class="homepage-content">
+      {{- /* Invisible anchors for sidebar navigation */ -}}
+      {{ range $paginator.Pages.GroupByDate "January 2006" "desc" }}
+        {{ $firstPage := index .Pages 0 }}
+        <div id="{{ $firstPage.Date.Format "January-2006" | lower }}" class="month-anchor"></div>
       {{ end }}
-    </section>
-  {{ end }}
+
+      {{- /* Flat list of post cards with dates */ -}}
+      {{ range $paginator.Pages }}
+        {{ if eq (.Params.type | default "long") "daily" }}
+          <article class="daily-post">
+            {{ with .Params.link }}
+              <h3><a href="{{ . }}" rel="noopener" target="_blank">{{ $.Title }}</a></h3>
+            {{ else }}
+              <h3><a href="{{ .RelPermalink }}">{{ .Title }}</a></h3>
+            {{ end }}
+            {{- partial "post-meta.html" . -}}
+            <div class="post-content">{{ .Content }}</div>
+          </article>
+        {{ else }}
+          {{- partial "post-card.html" . -}}
+        {{ end }}
+      {{ end }}
+    </div>
+  </div>
 
   {{ if gt $paginator.TotalPages 1 }}
   <nav class="pagination">

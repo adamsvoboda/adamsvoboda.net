@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <script>
+      (function () {
+        var t = localStorage.getItem("theme");
+        if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", t);
+      })();
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tags · Adam Svoboda</title>
+    <meta name="description" content="Security research, tools, and commentary." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Lora:ital,wght@0,400..600;1,400..600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/assets/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="site-title">Adam Svoboda</a>
+        <nav class="site-nav">
+          <a href="/archive/">Archive</a>
+          <button id="theme-toggle" aria-label="Toggle dark mode" title="Toggle theme">◐</button>
+        </nav>
+      </div>
+    </header>
+    <main class="container">
+      <h1>Tags</h1>
+      <ul class="tag-list">
+        <li>
+          <a href="/tags/cyber/">Cyber<span class="tag-count">6</span></a>
+        </li>
+      </ul>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <p>&copy; 2026 Adam Svoboda</p>
+      </div>
+    </footer>
+    <script defer src="/assets/site.js"></script>
+    <script
+      defer
+      src="https://static.cloudflareinsights.com/beacon.min.js"
+      data-cf-beacon='{"token": "fe488175fd384df5ab75dc87fb6435c3"}'
+    ></script>
+  </body>
+</html>

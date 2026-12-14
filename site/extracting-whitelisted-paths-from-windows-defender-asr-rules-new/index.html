@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <script>
+      (function () {
+        var t = localStorage.getItem("theme");
+        if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", t);
+      })();
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Extracting Whitelisted Paths from Windows Defender ASR Rules · Adam Svoboda</title>
+    <meta
+      name="description"
+      content="
+This blog post was made possible by the fantastic work and research done by @commail which you can read here.
+Background
+Recently I was presented with a scenario where I wanted to dump lsass.exe on a machine protected by Microsoft Defender for Endpoint (MDE/ATP) with the ASR rule to prevent lsass.exe dumps enabled."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Lora:ital,wght@0,400..600;1,400..600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/assets/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="site-title">Adam Svoboda</a>
+        <nav class="site-nav">
+          <a href="/archive/">Archive</a>
+          <button id="theme-toggle" aria-label="Toggle dark mode" title="Toggle theme">◐</button>
+        </nav>
+      </div>
+    </header>
+    <main class="container">
+      <article>
+        <div class="content-with-toc">
+          <header class="post-header">
+            <h1>Extracting Whitelisted Paths from Windows Defender ASR Rules</h1>
+            <div class="post-meta">
+              <time datetime="2022-06-22">June 22, 2022</time>
+            </div>
+          </header>
+          <details class="toc" open>
+            <summary>On this page</summary>
+            <nav aria-label="Table of contents">
+              <a href="#background">Background</a>
+              <a href="#extracting-whitelisted-exclusions-from-defender-signature-updates"
+                >Extracting Whitelisted Exclusions from Defender Signature Updates</a
+              >
+              <a href="#the-hacky-way">The Hacky Way</a>
+              <a href="#decompiling-the-lua-scripts">Decompiling the Lua Scripts</a>
+              <a href="#credits">Credits</a>
+              <a href="#comments">Comments</a>
+            </nav>
+          </details>
+          <div class="post-body">
+            <blockquote>
+              <p>
+                This blog post was made possible by the fantastic work and research done by
+                <a href="https://x.com/commial">@commail</a> which you can
+                <a href="https://github.com/commial/experiments/tree/master/windows-defender/ASR">read here</a
+                >.
+              </p>
+            </blockquote>
+            <h1 id="background">Background</h1>
+            <p>
+              Recently I was presented with a scenario where I wanted to dump lsass.exe on a machine protected
+              by Microsoft Defender for Endpoint (MDE/ATP) with the ASR rule to prevent lsass.exe dumps
+              enabled.
+            </p>
+            <p>
+              For many red teams, lsass dumps may have fallen out of popularity with the plethora of other
+              options we have to acquire credentials and perform lateral movement. When I need to make it
+              happen, my first choice for lsass dumps these days is usually
+              <a href="https://github.com/codewhitesec/HandleKatz">HandleKatz</a>, because it&rsquo;s still
+              pretty undetected by many EDR products (MDE/BitDefender/Cylance/etc).
+            </p>
+            <p>
+              So, how do you go about dumping lsass.exe on a box protected with MDE and ASR? Well, fortunately
+              you can leverage a variety of whitelisted paths within the Defender ASR rules that help you
+              achieve this. After finding a whitelisted exclusion path for the ASR rule you want to bypass,
+              simply run your executable from that path!
+            </p>
+            <h1 id="extracting-whitelisted-exclusions-from-defender-signature-updates">
+              Extracting Whitelisted Exclusions from Defender Signature Updates
+            </h1>
+            <p>
+              Windows Defender signatures/rules are stored in VDM containers. Many of them are just Lua script
+              files. It&rsquo;s possible to use a tool such as WDExtract to decrypt and extract all the PE
+              images from these containers. By analyzing the extracted VDM you can pull whitelisted exclusion
+              paths for ASR rules.
+            </p>
+            <p>
+              I will now demonstrate a very quick, hacky way to quickly get an updated list of potential
+              exclusion paths for particular ASR rules.
+            </p>
+            <p>
+              Let&rsquo;s pick on the ASR rule for &ldquo;Block credential stealing from the Windows local
+              security authority subsystem&rdquo;.
+            </p>
+            <p>
+              Here is
+              <a
+                href="https://docs.microsoft.com/en-us/microsoft-365/security/defender-endpoint/attack-surface-reduction-rules-reference?view=o365-worldwide#block-credential-stealing-from-the-windows-local-security-authority-subsystem="
+                >a link to the particular ruleset on MSDN</a
+              >. Here you can see that the ASR rule is tied to a particular GUID, in this case
+              <code>9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2</code>.
+            </p>
+            <p>
+              This rule can be enabled on your machine with the following PowerShell script:
+              <code
+                >Set-MpPreference -AttackSurfaceReductionRules_Ids 9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2
+                -AttackSurfaceReductionRules_Actions Enabled</code
+              >
+            </p>
+            <h1 id="the-hacky-way">The Hacky Way</h1>
+            <p>
+              First, we need to locate the Defender signature files. You can usually find these in the
+              following location:
+              <code>C:\ProgramData\Microsoft\Windows Defender\Definition Updates\Backup</code>
+            </p>
+            <p>In our case, we are primarily interested in the <code>mpasbase.vdm</code> file.</p>
+            <p>
+              Let&rsquo;s extract the file using
+              <a href="https://github.com/hfiref0x/WDExtract">WDExtract</a>:
+              <code>wdextract64.exe mpasbase.vdm</code>
+            </p>
+            <p><img src="/assets/images/wdextract.webp" alt="" /></p>
+            <p>Open the extracted file <code>mpasbase.vdm.extracted</code> in a Hex Editor, such as HxD.</p>
+            <p>
+              Search for the GUID of the ASR rule you want to investigate:
+              <img src="/assets/images/search-guid.webp" alt="" />
+            </p>
+            <p>
+              Scroll down slightly to see the list of exclusions and extract the data:
+              <img src="/assets/images/whitelist-data.webp" alt="" />
+            </p>
+            <p>
+              <em
+                >It&rsquo;s important to keep in mind that the list of paths you may see here in the hex dump
+                are not always exclusions. They can be part of other paths listed for ASR rules such as
+                Monitored Locations.</em
+              >
+            </p>
+            <p>
+              You&rsquo;ll need to do some testing/investigating to confirm if you are just naivley using
+              content from the hex dump. Scroll down to see a link to a GitHub repository that includes this
+              already extracted data for you to browse.
+            </p>
+            <p>
+              Ultimately, this gives us a list of excluded paths that are allowed to perform lsass.exe dumps
+              even with the ASR rule enabled:
+            </p>
+            <div class="highlight">
+              <pre
+                tabindex="0"
+                class="chroma"
+              ><code class="language-fallback" data-lang="fallback"><span class="line"><span class="cl">%windir%\system32\WerFaultSecure.exe
+</span></span><span class="line"><span class="cl">%windir%\system32\mrt.exe
+</span></span><span class="line"><span class="cl">%windir%\system32\svchost.exe
+</span></span><span class="line"><span class="cl">%windir%\system32\wbem\WmiPrvSE.exe
+</span></span><span class="line"><span class="cl">%windir%\SysWOW64\wbem\WmiPrvSE.exe
+</span></span><span class="line"><span class="cl">%programfiles(x86)%\Microsoft Intune Management Extension\ClientHealthEval.exe
+</span></span><span class="line"><span class="cl">%programfiles(x86)%\Microsoft Intune Management Extension\SensorLogonTask.exe
+</span></span><span class="line"><span class="cl">%programfiles(x86)%\Microsoft Intune Management Extension\Microsoft.Management.Services.IntuneWindowsAgent.exe
+</span></span><span class="line"><span class="cl">%programdata%\Microsoft\Windows Defender Advanced Threat Protection\DataCollection\*\OpenHandleCollector.exe
+</span></span><span class="line"><span class="cl">%programfiles%\WindowsApps\Microsoft.GamingServices_*\gamingservices.exe
+</span></span><span class="line"><span class="cl">%programfiles(x86)%\Cisco\Cisco AnyConnect Secure Mobility Client\vpnagent.exe
+</span></span><span class="line"><span class="cl">%programfiles(x86)%\Zoom\bin\CptHost.exe
+</span></span><span class="line"><span class="cl">%programfiles(x86)%\Microsoft\EdgeUpdate\MicrosoftEdgeUpdate.exe
+</span></span><span class="line"><span class="cl">%programfiles(x86)%\Google\Update\GoogleUpdate.exe
+</span></span><span class="line"><span class="cl">%programfiles(x86)%\Splunk\bin\splunkd.exe
+</span></span><span class="line"><span class="cl">%programfiles%\Avecto\Privilege Guard Client\DefendpointService.exe
+</span></span><span class="line"><span class="cl">%programfiles%\Intel\SUR\QUEENCREEK\x64\esrv_svc.exe
+</span></span><span class="line"><span class="cl">%programfiles%\Microsoft Monitoring Agent\Agent\HealthService.exe
+</span></span><span class="line"><span class="cl">%programfiles%\Microsoft Monitoring Agent\Agent\MOMPerfSnapshotHelper.exe
+</span></span><span class="line"><span class="cl">%programfiles%\Nexthink\Collector\Collector\nxtsvc.exe
+</span></span><span class="line"><span class="cl">%programfiles%\Splunk\bin\splunkd.exe
+</span></span><span class="line"><span class="cl">%programfiles%\Azure Advanced Threat Protection Sensor\*\Microsoft.Tri.Sensor.Updater.exe
+</span></span><span class="line"><span class="cl">%windir%\CCM\CcmExec.exe
+</span></span><span class="line"><span class="cl">%windir%\CCM\SensorLogonTask.exe
+</span></span><span class="line"><span class="cl">%windir%\Temp\Ctx-*\Extract\TrolleyExpress.exe
+</span></span><span class="line"><span class="cl">%programdata%\Citrix\Citrix Receiver*\TrolleyExpress.exe
+</span></span><span class="line"><span class="cl">%programdata%\Citrix\Citrix Workspace *\TrolleyExpress.exe
+</span></span><span class="line"><span class="cl">%programfiles(x86)%\Citrix\Citrix Workspace *\TrolleyExpress.exe
+</span></span><span class="line"><span class="cl">%temp%\Ctx-*\Extract\TrolleyExpress.exe
+</span></span><span class="line"><span class="cl">%programfiles%\Quest\ChangeAuditor\Agent\NPSrvHost.exe
+</span></span><span class="line"><span class="cl">%programfiles%\Quest\ChangeAuditor\Service\ChangeAuditor.Service.exe
+</span></span><span class="line"><span class="cl">%windir%\system32\DriverStore\FileRepository\hpqkbsoftwarecompnent.inf_amd64_*\HotKeyServiceUWP.exe
+</span></span><span class="line"><span class="cl">%windir%\system32\CompatTelRunner.exe
+</span></span><span class="line"><span class="cl">%programfiles(x86)%\Printer Properties Pro\Printer Installer Client\PrinterInstallerClient.exe
+</span></span><span class="line"><span class="cl">%programfiles%\Printer Properties Pro\Printer Installer Client\PrinterInstallerClient.exe
+</span></span><span class="line"><span class="cl">%programfiles(x86)%\Zscaler\ZSATunnel\ZSATunnel.exe
+</span></span><span class="line"><span class="cl">%programfiles%\Zscaler\ZSATunnel\ZSATunnel.exe
+</span></span><span class="line"><span class="cl">%programfiles(x86)%\ManageSoft\Security Agent\mgssecsvc.exe
+</span></span><span class="line"><span class="cl">%programfiles%\ManageSoft\Security Agent\mgssecsvc.exe
+</span></span><span class="line"><span class="cl">%programfiles(x86)%\Snow Software\Inventory\Agent\snowagent.exe
+</span></span><span class="line"><span class="cl">%programfiles%\Snow Software\Inventory\Agent\snowagent.exe
+</span></span><span class="line"><span class="cl">c:\windows\system32\WerFaultSecure.exe
+</span></span><span class="line"><span class="cl">c:\windows\system32\wbem\WmiPrvSE.exe
+</span></span><span class="line"><span class="cl">c:\windows\SysWOW64\wbem\WmiPrvSE.exe
+</span></span></code></pre>
+            </div>
+            <h1 id="decompiling-the-lua-scripts">Decompiling the Lua Scripts</h1>
+            <p>
+              To take it a step further, you can actually read the lua scripts by decompiling them after
+              extraction with a tool such as
+              <a href="https://github.com/commial/experiments/tree/master/windows-defender/lua"
+                >MpLua converter</a
+              >. This will allow you to more clearly see how the rule logic works, better decipher path
+              exclusions vs other listed paths, etc.
+            </p>
+            <p>
+              Justin Elze (<a href="https://twitter.com/HackingLZ">@HackingLZ</a>) created a GitHub repository
+              to group this extracted data for research. You can find the repository here:
+              <a href="https://github.com/HackingLZ/ExtractedDefender"
+                >https://github.com/HackingLZ/ExtractedDefender</a
+              >.
+            </p>
+            <p>
+              To take a look at the decompiled rule for the Block LSASS ASR, check it out here:
+              <a
+                href="https://github.com/HackingLZ/ExtractedDefender/blob/main/asr/9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2"
+                >https://github.com/HackingLZ/ExtractedDefender/blob/main/asr/9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2</a
+              >
+            </p>
+            <p>
+              I strongly recommend exploring the
+              <a href="https://github.com/commial/experiments/tree/master/windows-defender/ASR"
+                >great research by commail here</a
+              >
+              for more details!
+            </p>
+            <h1 id="credits">Credits</h1>
+            <ul>
+              <li>
+                <a href="https://twitter.com/_xpn_/status/1491557187168178176"
+                  >Originally inspired by a tweet from <em>xpn</em> on ASR</a
+                >
+              </li>
+              <li><a href="https://github.com/hfiref0x/WDExtract">WDExtract by hfiref0x</a></li>
+              <li>
+                <a href="https://github.com/commial/experiments/tree/master/windows-defender/ASR"
+                  >Extensive Research on ASR by commial</a
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
+        <nav class="adjacent" aria-label="More posts">
+          <a href="/password-cracking-in-the-cloud-with-hashcat-and-vastai/" rel="prev"
+            ><span>Older</span>Password Cracking in the Cloud with Hashcat and Vast.ai</a
+          ><a href="/demystifying-edr-ozsec-2022-presentation/" rel="next"
+            ><span>Newer</span>Demystifying Endpoint Detection and Response (Conference Talk)</a
+          >
+        </nav>
+      </article>
+      <section class="comments" id="comments">
+        <script
+          src="https://giscus.app/client.js"
+          data-repo="adamsvoboda/adamsvoboda.net"
+          data-repo-id="R_kgDOR-dD0Q"
+          data-category="Announcements"
+          data-category-id="DIC_kwDOR-dD0c4C6ojv"
+          data-mapping="pathname"
+          data-strict="1"
+          data-reactions-enabled="1"
+          data-emit-metadata="0"
+          data-input-position="top"
+          data-theme="light"
+          data-lang="en"
+          crossorigin="anonymous"
+          async
+        ></script>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <p>&copy; 2026 Adam Svoboda</p>
+      </div>
+    </footer>
+    <script defer src="/assets/site.js"></script>
+    <script
+      defer
+      src="https://static.cloudflareinsights.com/beacon.min.js"
+      data-cf-beacon='{"token": "fe488175fd384df5ab75dc87fb6435c3"}'
+    ></script>
+  </body>
+</html>

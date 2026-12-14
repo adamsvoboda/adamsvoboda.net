@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <script>
+      (function () {
+        var t = localStorage.getItem("theme");
+        if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", t);
+      })();
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Evading EDR in 15 Minutes with ScareCrow · Adam Svoboda</title>
+    <meta
+      name="description"
+      content="
+During red team engagements, we frequently encounter EDR solutions. We deploy a lot of Cobalt Strike, and I wanted to write up a short blog post on how you can quickly deploy a beacon (or your own choice of raw shellcode) on an endpoint protected by one of these solutions."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Lora:ital,wght@0,400..600;1,400..600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/assets/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="site-title">Adam Svoboda</a>
+        <nav class="site-nav">
+          <a href="/archive/">Archive</a>
+          <button id="theme-toggle" aria-label="Toggle dark mode" title="Toggle theme">◐</button>
+        </nav>
+      </div>
+    </header>
+    <main class="container">
+      <article>
+        <div class="content-with-toc">
+          <header class="post-header">
+            <h1>Evading EDR in 15 Minutes with ScareCrow</h1>
+            <div class="post-meta">
+              <time datetime="2021-07-30">July 30, 2021</time>
+            </div>
+          </header>
+          <details class="toc" open>
+            <summary>On this page</summary>
+            <nav aria-label="Table of contents">
+              <a href="#understanding-the-edr-behavior-monitoring-strategy"
+                >Understanding the EDR Behavior Monitoring Strategy</a
+              >
+              <a href="#hey-you-meet-scarecrow">Hey You, Meet ScareCrow</a>
+              <a href="#okay-but-how">Okay, But How?</a>
+              <a href="#acquiring-shellcode">Acquiring Shellcode</a>
+              <a href="#stageless-beacon">Stageless Beacon</a>
+              <a href="#windows-defender-evasion">Windows Defender Evasion</a>
+              <a href="#defender-bypass-1---sandbox-evasion-mode"
+                >Defender Bypass #1 - Sandbox Evasion Mode</a
+              >
+              <a href="#defender-bypass-2---process-injection-mode"
+                >Defender Bypass #2 - Process Injection Mode</a
+              >
+              <a href="#defender-bypass-3---console-mode">Defender Bypass #3 - Console Mode</a>
+              <a href="#defender-bypass-4---binary-mode-gui-application"
+                >Defender Bypass #4 - Binary Mode (GUI Application)</a
+              >
+              <a href="#read-more">Read More:</a>
+              <a href="#comments">Comments</a>
+            </nav>
+          </details>
+          <div class="post-body">
+            <blockquote>
+              <p>
+                During red team engagements, we frequently encounter EDR solutions. We deploy a lot of Cobalt
+                Strike, and I wanted to write up a short blog post on how you can quickly deploy a beacon (or
+                your own choice of raw shellcode) on an endpoint protected by one of these solutions.
+              </p>
+            </blockquote>
+            <h1 id="understanding-the-edr-behavior-monitoring-strategy">
+              Understanding the EDR Behavior Monitoring Strategy
+            </h1>
+            <p>
+              In an effort to keep this post short and sweet, this will be a brief explanation of a much more
+              complex topic, but it&rsquo;s good to understand how EDR is detecting your payloads and
+              behaviors, to help you understand the steps we take to avoid it&rsquo;s prying eyes. Check out
+              the Read More section at the bottom of this post for more in-depth posts regarding EDR
+              functionality.
+            </p>
+            <p>
+              Back in the &ldquo;old times&rdquo;, before Microsoft enforced
+              <a href="https://en.wikipedia.org/wiki/Kernel_Patch_Protection">Kernel Patch Protection (KPP)</a
+              >, anti-virus software would typically load a kernel-mode driver to monitor behavior outside of
+              user-mode, where all of your normal applications run and reside. These kernel-mode drivers that
+              attempted to patch the Windows Kernel to intercept or monitor activity would frequently cause
+              <a
+                href="https://www.zdnet.com/article/symantec-antivirus-products-vulnerable-to-horrid-overflow-bug/"
+                >stability issues</a
+              >
+              by doing unspeakable things. In an effort to increase the stability of the Windows Kernel, KPP
+              was invented, which restricts what internal structures kernel drivers are allowed to modify,
+              restricting these tools to user-mode monitoring techniques, which makes life a little easier for
+              those of us trying to evade them!
+            </p>
+            <p>
+              Most EDR products these days now resort to user-mode API hooking to monitor your behaviors. When
+              a process starts on Windows, one of the DLLs loaded is <code>NTDLL.DLL</code>, which contains a
+              myriad of Windows API calls that applications use to interface with the operating system and
+              it&rsquo;s components (Processes / Files / etc).
+            </p>
+            <p>
+              When you spawn a new process on a Windows machine, the EDR will load it&rsquo;s own DLL into
+              your process space, and place funciton hooks on these <code>NTDLL.DLL</code> functions, allowing
+              it to monitor relevant process behaviors by essentially being a man-in-the-middle of every
+              request that process makes to the Windows API. If you create a new child process, open a file,
+              inject code – they can see it in real-time and even stop it before it&rsquo;s allowed to happen.
+              It used to be possible to thwart this EDR DLL injection by simply applying a process creation
+              mitigation policy that would only allow DLLs signed by Microsoft to be loaded into your process
+              space, however, most defense products have this Microsoft signing and we can no longer leverage
+              this clever trick.
+            </p>
+            <p>
+              Fortunately, there are still several ways around this.. (unhooking the hooked functions, loading
+              a clean copy of NTDLL from the disk that&rsquo;s unhooked, using syscalls to evade detection,
+              etc). Read on, comrade!
+            </p>
+            <h1 id="hey-you-meet-scarecrow">Hey You, Meet ScareCrow</h1>
+            <p><img src="/assets/images/scarecrow_1.webp" alt="" /></p>
+            <p>
+              <a href="https://github.com/optiv/ScareCrow">ScareCrow</a> is described as a &ldquo;payload
+              creation framework&rdquo;. You can read all about how it works on its
+              <a href="https://github.com/optiv/ScareCrow/blob/main/README.md">README page here</a>.
+            </p>
+            <p>
+              In short, we can generate some raw shellcode from the software of our choice (Cobalt Strike,
+              Metasploit, PoshC2, etc) and pass it to the homie to get a loader back that will implement some
+              common EDR evasion techniques.
+            </p>
+            <p>
+              ScareCrow takes your raw shellcode and encrypts it using AES, which is beneficial to avoid
+              static detection on-disk when a defense product scans the loader you generated. Windows Defender
+              is pretty good about detecting the shellcode from Cobalt Strike&rsquo;s beacon, so this step is
+              crucial.
+            </p>
+            <p>
+              After executing the generated loader, it will bypass the EDR&rsquo;s hooks on
+              <code>NTDLL.DLL</code> by loading a clean copy of <code>NTDLL.DLL</code> (as well as
+              <code>kernel32.dll</code> and <code>kernelbase.dll</code>) from disk and replacing it with the
+              hooked one in your process space, thus removing the EDR&rsquo;s hooks entirely. From there, it
+              leverages syscalls to load, decrypt and run your shellcode in-memory. Using syscalls is a great
+              way to evade hooks and behavioral monitoring, and even though it already removed the EDR hooks,
+              there are other solutions that may still detect these API call events such as Event Tracing for
+              Windows, which ScareCrow will also bypass. I won&rsquo;t go into more detail here, you can read
+              more about how this works on GitHub repository, which I highly recommend. As a red team
+              operator, it&rsquo;s important to understand as much as you can about your tools and techniques.
+            </p>
+            <p>
+              To make things even more interesting, ScareCrow uses a
+              <a href="https://github.com/Tylous/Limelighter">golang port of the tool LimeLighter</a> to spoof
+              code signing certificates on the binary/dll files it generates. It also supports applying custom
+              File Attributes to help mask a binary as legitimate:
+            </p>
+            <p><img src="/assets/images/scarecrow_2.webp" alt="" /></p>
+            <p><em>File Attributes on the generated loader are copied from CMD.EXE</em></p>
+            <p><img src="/assets/images/scarecrow_3.webp" alt="" /></p>
+            <p><em>A fake code signing signature applied by ScareCrow via LimeLighter integration.</em></p>
+            <h1 id="okay-but-how">Okay, But How?</h1>
+            <p>
+              Here&rsquo;s the steps taken to generate some raw shellcode from Cobalt Strike (if you are using
+              Metasploit, you can use msfvenom. Check out the
+              <a href="https://www.grahamhelton.com/blog/scarecrow/">blog post</a> by
+              <a href="https://twitter.com/GrahamHelton3">@GrahamHelton3</a> here for more information on
+              that)
+            </p>
+            <blockquote>
+              <p>
+                If you are using Cobalt Strike, it&rsquo;s always recommended to use a custom Malleable C2
+                profile, avoid using staged payloads, and apply customizations with the Artifact Kit to help
+                avoid detection!
+              </p>
+            </blockquote>
+            <blockquote>
+              <p>
+                If you are using HTTP, always use HTTPS with a free, legitimate certificate from Let&rsquo;s
+                Encrypt or a paid provider of your choice.
+              </p>
+            </blockquote>
+            <blockquote>
+              <p>
+                You can actually disable staging in your Malleable C2 profile (<code
+                  >set host_stage &quot;false&quot;;</code
+                >) which helps out with your C2 OPSEC, since CS will always send stager data when a request is
+                made&hellip; potentially blowing your cover or getting your C2 on a blacklist somewhere.
+              </p>
+            </blockquote>
+            <h2 id="acquiring-shellcode">Acquiring Shellcode</h2>
+            <h3 id="stageless-beacon">Stageless Beacon</h3>
+            <p>Open up CS. Navigate to Attacks -&gt; Packages -&gt; Windows Executable (S)</p>
+            <p><img src="/assets/images/scarecrow_4.webp" alt="" /></p>
+            <p>
+              Pick your listener, output as <code>Raw</code>, and make sure to tick
+              <code>Use x64 Payload</code>, ScareCrow only supports x64 shellcode at this time! You should get
+              a <code>payload.bin</code> file.
+            </p>
+            <p>
+              Clone the ScareCrow repository and follow the install instructions in the
+              <a href="https://github.com/optiv/ScareCrow/blob/main/README.md">README</a>. There&rsquo;s a few
+              dependencies, such as golang, mingw-w64, etc. I&rsquo;d recommend installing it on Linux if you
+              can to streamline the process. Kali or another debian-based distro like Ubuntu keeps it simple.
+            </p>
+            <p>
+              Feel free to modify the <code>main.json</code> file if you want to apply any custom File
+              Attributes. This is optional. If you do this, make sure to pass it to the calls below using the
+              <code>-configfile main.json</code> argument.
+            </p>
+            <p>
+              You should read the full help documentation using <code>./ScareCrow -h</code>, but if you just
+              want to get rocking and rolling right away, here&rsquo;s how to generate a binary loader from
+              the raw shellcode:
+            </p>
+            <p><code>./ScareCrow -I /path/to/your/payload.bin -etw -domain www.microsoft.com</code></p>
+            <p>
+              I&rsquo;m using the <code>-etw</code> argument to enable ETW patching to prevent ETW events from
+              being generated. Try it out, its free :)
+            </p>
+            <p>
+              Feel free to use whatever domain you&rsquo;d like for the fake code signing certificate. I
+              picked <code>www.microsoft.com</code>.
+            </p>
+            <p>
+              ScareCrow will take your shellcode, encrypt it, and generate a .exe binary from it&rsquo;s
+              built-in list of predefined binaries and file attributes. Feel free to customize them to your
+              liking.
+            </p>
+            <p>In my case, the RNG Gods blessed me with <code>cmd.exe</code>.</p>
+            <p><img src="/assets/images/scarecrow_5.webp" alt="" /></p>
+            <p>Behold, a new beacon:</p>
+            <p><img src="/assets/images/scarecrow_6.webp" alt="" /></p>
+            <h1 id="windows-defender-evasion">Windows Defender Evasion</h1>
+            <p>UPDATE (08/01/2021):</p>
+            <p>
+              You may have seen a
+              <a href="https://twitter.com/adamsvoboda/status/1421519490781786115">previous tweet</a> I made
+              about Windows Defender evasion. This content has been removed from the blog post because while
+              it may work for some, it&rsquo;s not exactly what Defender is flagging and it also breaks the
+              integrity of the binary by modifying the hash post-compilation.
+            </p>
+            <p>
+              Turns out, the code emitted in the final binary loader that&rsquo;s causing the flag is related
+              to how
+              <a href="https://github.com/optiv/ScareCrow/blob/main/Struct/Struct.go#L506"
+                >ScareCrow hides the Console Window</a
+              >
+              after execution:
+            </p>
+            <p><code>/Struct/Struct.go</code></p>
+            <div class="highlight">
+              <pre
+                tabindex="0"
+                class="chroma"
+              ><code class="language-go" data-lang="go"><span class="line"><span class="cl"><span class="kd">func</span> <span class="p">{{.</span><span class="nx">Variables</span><span class="p">.</span><span class="nx">Console</span><span class="p">}}(</span><span class="nx">show</span> <span class="kt">bool</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{{.</span><span class="nx">Variables</span><span class="p">.</span><span class="nx">getWin</span><span class="p">}}</span> <span class="o">:=</span> <span class="nx">syscall</span><span class="p">.</span><span class="nf">NewLazyDLL</span><span class="p">(</span><span class="s">&#34;kernel32.dll&#34;</span><span class="p">).</span><span class="nf">NewProc</span><span class="p">(</span><span class="s">&#34;GetConsoleWindow&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{{.</span><span class="nx">Variables</span><span class="p">.</span><span class="nx">showWin</span><span class="p">}}</span> <span class="o">:=</span> <span class="nx">syscall</span><span class="p">.</span><span class="nf">NewLazyDLL</span><span class="p">(</span><span class="s">&#34;user32.dll&#34;</span><span class="p">).</span><span class="nf">NewProc</span><span class="p">(</span><span class="s">&#34;ShowWindow&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{{.</span><span class="nx">Variables</span><span class="p">.</span><span class="nx">hwnd</span><span class="p">}},</span> <span class="nx">_</span><span class="p">,</span> <span class="nx">_</span> <span class="o">:=</span> <span class="p">{{.</span><span class="nx">Variables</span><span class="p">.</span><span class="nx">getWin</span><span class="p">}}.</span><span class="nf">Call</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="p">{{.</span><span class="nx">Variables</span><span class="p">.</span><span class="nx">hwnd</span><span class="p">}}</span> <span class="o">==</span> <span class="mi">0</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">            <span class="k">return</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="nx">show</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="kd">var</span> <span class="p">{{.</span><span class="nx">Variables</span><span class="p">.</span><span class="nx">SW_RESTORE</span><span class="p">}}</span> <span class="kt">uintptr</span> <span class="p">=</span> <span class="mi">9</span>
+</span></span><span class="line"><span class="cl">        <span class="p">{{.</span><span class="nx">Variables</span><span class="p">.</span><span class="nx">showWin</span><span class="p">}}.</span><span class="nf">Call</span><span class="p">({{.</span><span class="nx">Variables</span><span class="p">.</span><span class="nx">hwnd</span><span class="p">}},</span> <span class="p">{{.</span><span class="nx">Variables</span><span class="p">.</span><span class="nx">SW_RESTORE</span><span class="p">}})</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span> <span class="k">else</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="kd">var</span> <span class="p">{{.</span><span class="nx">Variables</span><span class="p">.</span><span class="nx">SW_HIDE</span><span class="p">}}</span> <span class="kt">uintptr</span> <span class="p">=</span> <span class="mi">0</span>
+</span></span><span class="line"><span class="cl">        <span class="p">{{.</span><span class="nx">Variables</span><span class="p">.</span><span class="nx">showWin</span><span class="p">}}.</span><span class="nf">Call</span><span class="p">({{.</span><span class="nx">Variables</span><span class="p">.</span><span class="nx">hwnd</span><span class="p">}},</span> <span class="p">{{.</span><span class="nx">Variables</span><span class="p">.</span><span class="nx">SW_HIDE</span><span class="p">}})</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre>
+            </div>
+            <p><em>Defender doesn&rsquo;t much care for this.</em></p>
+            <p>
+              <a href="https://twitter.com/Tyl0us">@Tyl0us</a> was kind enough to lend his time to this issue,
+              and after some testing I can present to you FOUR additional methods you can use to bypass the
+              latest Windows Defender detection right now. A patch is planned for ScareCrow that will change
+              this window hide code in an attempt to thwart the latest Windows Defender signature, but in the
+              meantime read on:
+            </p>
+            <h2 id="defender-bypass-1---sandbox-evasion-mode">Defender Bypass #1 - Sandbox Evasion Mode</h2>
+            <p>
+              Try building your payloads using the <code>-sandbox</code> option. This seems to evade the
+              Defender detection for now. Either by happenstance (lucky heuristic evasion), or by actually
+              preventing some sort of cloud/execution sandbox analysis that Defender has used on these
+              payloads to build heuristic detection for their behavior.
+            </p>
+            <p>Caveats:</p>
+            <p>
+              Requires that the machines you execute on be joined to a domain, via a call to
+              <a
+                href="https://docs.microsoft.com/en-us/windows/win32/api/lmjoin/nf-lmjoin-netgetjoininformation"
+                >NetGetJoinInformation</a
+              >, or it
+              <a href="https://github.com/optiv/ScareCrow/blob/main/Struct/Struct.go#L5">won&rsquo;t run</a>.
+            </p>
+            <h2 id="defender-bypass-2---process-injection-mode">
+              Defender Bypass #2 - Process Injection Mode
+            </h2>
+            <p>
+              Process Injection works great against the EDR product I&rsquo;ve been testing on, as well as
+              Windows Defender. It contains none of the Console Window code above and still gives you full EDR
+              evasion by unhooking it&rsquo;s own loader process and then flushing the EDR hooks from the
+              relevant DLLs in the remote process.
+            </p>
+            <p>
+              <code
+                >./ScareCrow -I stageless.bin -domain www.microsoft.com -injection
+                C:\\Windows\\System32\\notepad.exe</code
+              >
+            </p>
+            <p>
+              Tack on the <code>-console</code> flag while testing to see interesting output on how this
+              works, or to debug unexpected results.
+            </p>
+            <p><strong>Caveats:</strong></p>
+            <p>
+              You cannot use <code>-etw</code> to patch Event Tracing for Windows using the
+              <code>-injection</code> loader.
+            </p>
+            <h2 id="defender-bypass-3---console-mode">Defender Bypass #3 - Console Mode</h2>
+            <p>
+              Building using the <code>-console</code> flag removes the code to hide the Console Window,
+              evading detection.
+            </p>
+            <p><strong>Caveats:</strong></p>
+            <p>There is a visible Console window shown during execution that contains debug information.</p>
+            <h2 id="defender-bypass-4---binary-mode-gui-application">
+              Defender Bypass #4 - Binary Mode (GUI Application)
+            </h2>
+            <p>
+              Instead of having ScareCrow build our binary payloads as Console Applications (which are causing
+              the Defender flagging discussed above), we can tell <code>go build</code> to make a
+              <code>windowsgui</code> application instead, which has no visibile window to hide.
+            </p>
+            <p>ScareCrow doesn&rsquo;t do this by default for a good reason:</p>
+            <p><img src="/assets/images/scarecrow_7.webp" alt="" /></p>
+            <p>
+              <em>ScareCrow builds as a Console Application on purpose to evade specific EDR products</em>
+            </p>
+            <p>But alas, Windows Defender currently doesn&rsquo;t mind this type of behavior.</p>
+            <p>To do this yourself, make an edit to <code>ScareCrow.go</code> like this:</p>
+            <p>
+              <a href="https://github.com/adamsvoboda/ScareCrow/blob/windows-gui-test/ScareCrow.go#L81"
+                >https://github.com/adamsvoboda/ScareCrow/blob/windows-gui-test/ScareCrow.go#L81</a
+              >
+            </p>
+            <p>Replace the existing string:</p>
+            <div class="highlight">
+              <pre
+                tabindex="0"
+                class="chroma"
+              ><code class="language-go" data-lang="go"><span class="line"><span class="cl"><span class="nx">cmd</span> <span class="p">=</span> <span class="nx">exec</span><span class="p">.</span><span class="nf">Command</span><span class="p">(</span><span class="nx">bin</span><span class="p">,</span> <span class="s">&#34;GOROOT_FINAL=/dev/null&#34;</span><span class="p">,</span> <span class="s">&#34;GOOS=windows&#34;</span><span class="p">,</span> <span class="s">&#34;GOARCH=amd64&#34;</span><span class="p">,</span> <span class="s">&#34;go&#34;</span><span class="p">,</span> <span class="s">&#34;build&#34;</span><span class="p">,</span> <span class="s">&#34;-a&#34;</span><span class="p">,</span> <span class="s">&#34;-trimpath&#34;</span><span class="p">,</span> <span class="s">&#34;-ldflags&#34;</span><span class="p">,</span> <span class="s">&#34;-s -w&#34;</span><span class="p">,</span> <span class="s">&#34;-o&#34;</span><span class="p">,</span> <span class="s">&#34;&#34;</span><span class="o">+</span><span class="nx">name</span><span class="o">+</span><span class="s">&#34;.exe&#34;</span><span class="p">)</span>
+</span></span></code></pre>
+            </div>
+            <p>With this one:</p>
+            <div class="highlight">
+              <pre
+                tabindex="0"
+                class="chroma"
+              ><code class="language-go" data-lang="go"><span class="line"><span class="cl"><span class="nx">cmd</span> <span class="p">=</span> <span class="nx">exec</span><span class="p">.</span><span class="nf">Command</span><span class="p">(</span><span class="nx">bin</span><span class="p">,</span> <span class="s">&#34;GOROOT_FINAL=/dev/null&#34;</span><span class="p">,</span> <span class="s">&#34;GOOS=windows&#34;</span><span class="p">,</span> <span class="s">&#34;GOARCH=amd64&#34;</span><span class="p">,</span> <span class="s">&#34;go&#34;</span><span class="p">,</span> <span class="s">&#34;build&#34;</span><span class="p">,</span> <span class="s">&#34;-a&#34;</span><span class="p">,</span> <span class="s">&#34;-trimpath&#34;</span><span class="p">,</span> <span class="s">&#34;-ldflags&#34;</span><span class="p">,</span> <span class="s">&#34;-H=windowsgui -s -w&#34;</span><span class="p">,</span> <span class="s">&#34;-o&#34;</span><span class="p">,</span> <span class="s">&#34;&#34;</span><span class="o">+</span><span class="nx">name</span><span class="o">+</span><span class="s">&#34;.exe&#34;</span><span class="p">)</span>
+</span></span></code></pre>
+            </div>
+            <p>
+              Then you&rsquo;ll need to go edit <code>Struct/Struct.go</code> and comment out the sections
+              where the Console Window Hide code could be emitted in the final binary:
+            </p>
+            <p>
+              <a
+                href="https://github.com/adamsvoboda/ScareCrow/commit/a7b62c85d89d4734a29147a1f7d0c7d4c10dcf3e#diff-5e95797a7202b61fa219b1e55526f360534b909ec74ae46a29058c7914735516"
+                >https://github.com/adamsvoboda/ScareCrow/commit/a7b62c85d89d4734a29147a1f7d0c7d4c10dcf3e#diff-5e95797a7202b61fa219b1e55526f360534b909ec74ae46a29058c7914735516</a
+              >
+            </p>
+            <p>
+              From there, you can run <code>go build ScareCrow.go</code> and build a new binary payload that
+              should fly under Defender&rsquo;s radar for now. To take it a step further, you could add a
+              check for the <code>-console</code> argument and only emit the console-window related code in
+              <code>Struct.go</code> if it&rsquo;s enabled.
+            </p>
+            <blockquote>
+              <p>
+                I do not recommend using my fork linked in the examples above (although it works for now),
+                it&rsquo;s a few patches behind master. and I don&rsquo;t plan to update it. Create your own
+                fork and just use it as inspiration.
+              </p>
+            </blockquote>
+            <p><strong>Caveats:</strong></p>
+            <p>
+              May not evade detection on specific EDR products, but still good for Windows Defender
+              engagements (for now).
+            </p>
+            <p><strong>Windows Defender Version Last Tested:</strong></p>
+            <p><img src="/assets/images/scarecrow_8.webp" alt="" /></p>
+            <h1 id="read-more">Read More:</h1>
+            <ul>
+              <li>
+                <a
+                  href="https://www.optiv.com/insights/source-zero/blog/endpoint-detection-and-response-how-hackers-have-evolved"
+                  >Endpoint Detection and Response: How Hackers Have Evolved</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://www.optiv.com/insights/source-zero/blog/edr-and-blending-how-attackers-avoid-getting-caught"
+                  >EDR and Blending In: How Attackers Avoid Getting Caught</a
+                >
+              </li>
+              <li>
+                <a href="https://s3cur3th1ssh1t.github.io/A-tale-of-EDR-bypass-methods/"
+                  >A Tale of EDR Bypass Methods</a
+                >
+              </li>
+              <li>
+                <a href="https://ethicalchaos.dev/2020/05/27/lets-create-an-edr-and-bypass-it-part-1/"
+                  >Let&rsquo;s Create An EDR&hellip; And Bypass It!</a
+                >
+              </li>
+              <li>
+                <a href="https://hackplanet.io/aiovg_videos/scarecrow-and-office-365-app-phishing/page/2"
+                  >HackThePlanet Video about ScareCrow</a
+                >
+              </li>
+            </ul>
+            <p>
+              Huge props to @Tyl0us and the team at Optiv for this incredible piece of kit. Go follow him!
+            </p>
+          </div>
+        </div>
+        <nav class="adjacent" aria-label="More posts">
+          <a href="/sleeping-with-a-mask-on-cobalt-strike/" rel="next"
+            ><span>Newer</span>Sleeping with a Mask On (Cobalt Strike)</a
+          >
+        </nav>
+      </article>
+      <section class="comments" id="comments">
+        <script
+          src="https://giscus.app/client.js"
+          data-repo="adamsvoboda/adamsvoboda.net"
+          data-repo-id="R_kgDOR-dD0Q"
+          data-category="Announcements"
+          data-category-id="DIC_kwDOR-dD0c4C6ojv"
+          data-mapping="pathname"
+          data-strict="1"
+          data-reactions-enabled="1"
+          data-emit-metadata="0"
+          data-input-position="top"
+          data-theme="light"
+          data-lang="en"
+          crossorigin="anonymous"
+          async
+        ></script>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <p>&copy; 2026 Adam Svoboda</p>
+      </div>
+    </footer>
+    <script defer src="/assets/site.js"></script>
+    <script
+      defer
+      src="https://static.cloudflareinsights.com/beacon.min.js"
+      data-cf-beacon='{"token": "fe488175fd384df5ab75dc87fb6435c3"}'
+    ></script>
+  </body>
+</html>

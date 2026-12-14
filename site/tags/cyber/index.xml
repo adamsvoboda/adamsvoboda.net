@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Cyber on Adam Svoboda</title>
+    <link>https://adamsvoboda.net/tags/cyber/</link>
+    <description>Recent content in Cyber on Adam Svoboda</description>
+    <generator>Hugo</generator>
+    <language>en-us</language>
+    <lastBuildDate>Wed, 20 Aug 2025 00:00:00 +0000</lastBuildDate>
+    <atom:link href="https://adamsvoboda.net/tags/cyber/index.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>How Interview Cheating Tools Hide from Zoom</title>
+      <link>https://adamsvoboda.net/how-interview-cheating-tools-hide-from-zoom/</link>
+      <pubDate>Wed, 20 Aug 2025 00:00:00 +0000</pubDate>
+      <guid>https://adamsvoboda.net/how-interview-cheating-tools-hide-from-zoom/</guid>
+      <description>&lt;p&gt;&lt;a href=&#34;https://www.interviewcoder.co/&#34;&gt;Interview Coder&lt;/a&gt; has been making waves on my X timeline. The tool promises to quietly deliver AI-generated answers for coding interview questions, evading the screen capture feed your interviewer uses to vibe-check you.&lt;/p&gt;&#xA;&lt;p&gt;It advertises the following &lt;a href=&#34;https://www.interviewcoder.co/help?section=undetectability&#34;&gt;undetectability features&lt;/a&gt;:&lt;/p&gt;&#xA;&lt;ul&gt;&#xA;&lt;li&gt;Invisible to all screen-sharing software and screenshots.&lt;/li&gt;&#xA;&lt;li&gt;Window placement with arrow-keys/hotkeys to keep the app on top of your interview window, thwarting any eye-tracking software that checks if you are looking elsewhere&lt;/li&gt;&#xA;&lt;li&gt;Toggling the visibility of the window will not trigger a cursor focus change event, which some platforms detect.&lt;/li&gt;&#xA;&lt;/ul&gt;&#xA;&lt;p&gt;It sounds like this can be achieved in a couple lines of code on both Windows and macOS. These methods have been around for many years but I hadn’t come across them yet. The techniques are quite simple and don&amp;rsquo;t require any advanced functionality to implement.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Demystifying Endpoint Detection and Response (Conference Talk)</title>
+      <link>https://adamsvoboda.net/demystifying-edr-ozsec-2022-presentation/</link>
+      <pubDate>Fri, 14 Oct 2022 00:00:00 +0000</pubDate>
+      <guid>https://adamsvoboda.net/demystifying-edr-ozsec-2022-presentation/</guid>
+      <description>&lt;p&gt;I gave a talk for &lt;a href=&#34;https://ozsec.org&#34;&gt;OzSec&lt;/a&gt; 2022 about Endpoint Detection and Response software &amp;ndash; discussing the architecture, design &amp;amp; common bypass techniques at the time.&lt;/p&gt;&#xA;&lt;p&gt;Unfortunately, the talk was not recorded so some context explaining the meaning of the slides has been lost. When I have some extra time, I will try to annotate them in this post.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Extracting Whitelisted Paths from Windows Defender ASR Rules</title>
+      <link>https://adamsvoboda.net/extracting-whitelisted-paths-from-windows-defender-asr-rules-new/</link>
+      <pubDate>Wed, 22 Jun 2022 00:00:00 +0000</pubDate>
+      <guid>https://adamsvoboda.net/extracting-whitelisted-paths-from-windows-defender-asr-rules-new/</guid>
+      <description>&lt;blockquote&gt;&#xA;&lt;p&gt;This blog post was made possible by the fantastic work and research done by &lt;a href=&#34;https://x.com/commial&#34;&gt;@commail&lt;/a&gt; which you can &lt;a href=&#34;https://github.com/commial/experiments/tree/master/windows-defender/ASR&#34;&gt;read here&lt;/a&gt;.&lt;/p&gt;&lt;/blockquote&gt;&#xA;&lt;h1 id=&#34;background&#34;&gt;Background&lt;/h1&gt;&#xA;&lt;p&gt;Recently I was presented with a scenario where I wanted to dump lsass.exe on a machine protected by Microsoft Defender for Endpoint (MDE/ATP) with the ASR rule to prevent lsass.exe dumps enabled.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Password Cracking in the Cloud with Hashcat and Vast.ai</title>
+      <link>https://adamsvoboda.net/password-cracking-in-the-cloud-with-hashcat-and-vastai/</link>
+      <pubDate>Wed, 09 Mar 2022 00:00:00 +0000</pubDate>
+      <guid>https://adamsvoboda.net/password-cracking-in-the-cloud-with-hashcat-and-vastai/</guid>
+      <description>&lt;p&gt;Cracking hashes with the power of cloud compute is nothing new and there have been several methods to accomplish this over the years. Recently I&amp;rsquo;ve been toying around with &lt;a href=&#34;https://vast.ai/&#34;&gt;Vast.ai&lt;/a&gt; as a cost-effective way to perform password cracking with Hashcat in the cloud. I was very impressed with how simple it was to get up and running compared to some other solutions.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Sleeping with a Mask On (Cobalt Strike)</title>
+      <link>https://adamsvoboda.net/sleeping-with-a-mask-on-cobalt-strike/</link>
+      <pubDate>Fri, 06 Aug 2021 00:00:00 +0000</pubDate>
+      <guid>https://adamsvoboda.net/sleeping-with-a-mask-on-cobalt-strike/</guid>
+      <description>&lt;p&gt;In Cobalt Strike 4.4, Sleep Mask Kit was released to help operators customize the encryption algorithm used to obfuscate the data and strings within beacon&amp;rsquo;s memory. By default it uses a 13-byte XOR key, however this key size easily changed by modifying a single variable and rebuilding the Sleep Mask Kit. If you want to get even more creative, you can change the algorithm entirely.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Evading EDR in 15 Minutes with ScareCrow</title>
+      <link>https://adamsvoboda.net/evading-edr-in-15-minutes-with-scarecrow/</link>
+      <pubDate>Fri, 30 Jul 2021 00:00:00 +0000</pubDate>
+      <guid>https://adamsvoboda.net/evading-edr-in-15-minutes-with-scarecrow/</guid>
+      <description>&lt;blockquote&gt;&#xA;&lt;p&gt;During red team engagements, we frequently encounter EDR solutions. We deploy a lot of Cobalt Strike, and I wanted to write up a short blog post on how you can quickly deploy a beacon (or your own choice of raw shellcode) on an endpoint protected by one of these solutions.&lt;/p&gt;</description>
+    </item>
+  </channel>
+</rss>

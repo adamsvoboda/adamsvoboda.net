@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <script>
+      (function () {
+        var t = localStorage.getItem("theme");
+        if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", t);
+      })();
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Archive · Adam Svoboda</title>
+    <meta name="description" content="Security research, tools, and commentary." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Lora:ital,wght@0,400..600;1,400..600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/assets/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="site-title">Adam Svoboda</a>
+        <nav class="site-nav">
+          <a href="/archive/">Archive</a>
+          <button id="theme-toggle" aria-label="Toggle dark mode" title="Toggle theme">◐</button>
+        </nav>
+      </div>
+    </header>
+    <main class="container">
+      <h1>Archive</h1>
+      <h2 class="archive-year">2025</h2>
+      <ul class="archive-list">
+        <li>
+          <span class="archive-date">Aug 20</span>
+          <a href="/how-interview-cheating-tools-hide-from-zoom/"
+            >How Interview Cheating Tools Hide from Zoom</a
+          >
+        </li>
+      </ul>
+      <h2 class="archive-year">2022</h2>
+      <ul class="archive-list">
+        <li>
+          <span class="archive-date">Oct 14</span>
+          <a href="/demystifying-edr-ozsec-2022-presentation/"
+            >Demystifying Endpoint Detection and Response (Conference Talk)</a
+          >
+        </li>
+        <li>
+          <span class="archive-date">Jun 22</span>
+          <a href="/extracting-whitelisted-paths-from-windows-defender-asr-rules-new/"
+            >Extracting Whitelisted Paths from Windows Defender ASR Rules</a
+          >
+        </li>
+        <li>
+          <span class="archive-date">Mar 9</span>
+          <a href="/password-cracking-in-the-cloud-with-hashcat-and-vastai/"
+            >Password Cracking in the Cloud with Hashcat and Vast.ai</a
+          >
+        </li>
+      </ul>
+      <h2 class="archive-year">2021</h2>
+      <ul class="archive-list">
+        <li>
+          <span class="archive-date">Aug 6</span>
+          <a href="/sleeping-with-a-mask-on-cobalt-strike/">Sleeping with a Mask On (Cobalt Strike)</a>
+        </li>
+        <li>
+          <span class="archive-date">Jul 30</span>
+          <a href="/evading-edr-in-15-minutes-with-scarecrow/">Evading EDR in 15 Minutes with ScareCrow</a>
+        </li>
+      </ul>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <p>&copy; 2026 Adam Svoboda</p>
+      </div>
+    </footer>
+    <script defer src="/assets/site.js"></script>
+    <script
+      defer
+      src="https://static.cloudflareinsights.com/beacon.min.js"
+      data-cf-beacon='{"token": "fe488175fd384df5ab75dc87fb6435c3"}'
+    ></script>
+  </body>
+</html>

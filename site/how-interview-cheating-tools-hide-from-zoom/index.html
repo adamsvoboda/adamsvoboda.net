@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <script>
+      (function () {
+        var t = localStorage.getItem("theme");
+        if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", t);
+      })();
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How Interview Cheating Tools Hide from Zoom · Adam Svoboda</title>
+    <meta
+      name="description"
+      content="Interview Coder has been making waves on my X timeline. The tool promises to quietly deliver AI-generated answers for coding interview questions, evading the screen capture feed your interviewer uses to vibe-check you.
+It advertises the following undetectability features:
+Invisible to all screen-sharing software and screenshots.
+Window placement with arrow-keys/hotkeys to keep the app on top of your interview window, thwarting any eye-tracking software that checks if you are looking elsewhere
+Toggling the visibility of the window will not trigger a cursor focus change event, which some platforms detect.
+It sounds like this can be achieved in a couple lines of code on both Windows and macOS. These methods have been around for many years but I hadn’t come across them yet. The techniques are quite simple and don&rsquo;t require any advanced functionality to implement."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Lora:ital,wght@0,400..600;1,400..600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/assets/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="site-title">Adam Svoboda</a>
+        <nav class="site-nav">
+          <a href="/archive/">Archive</a>
+          <button id="theme-toggle" aria-label="Toggle dark mode" title="Toggle theme">◐</button>
+        </nav>
+      </div>
+    </header>
+    <main class="container">
+      <article>
+        <div class="content-with-toc">
+          <header class="post-header">
+            <h1>How Interview Cheating Tools Hide from Zoom</h1>
+            <div class="post-meta">
+              <time datetime="2025-08-20">August 20, 2025</time>
+            </div>
+          </header>
+          <details class="toc" open>
+            <summary>On this page</summary>
+            <nav aria-label="Table of contents">
+              <a href="#windows">Windows</a>
+              <a href="#macos">macOS</a>
+              <a href="#demonstration">Demonstration</a>
+              <a href="#caveats--ideas">Caveats &amp; Ideas</a>
+              <a href="#references">References</a>
+              <a href="#comments">Comments</a>
+            </nav>
+          </details>
+          <div class="post-body">
+            <p>
+              <a href="https://www.interviewcoder.co/">Interview Coder</a> has been making waves on my X
+              timeline. The tool promises to quietly deliver AI-generated answers for coding interview
+              questions, evading the screen capture feed your interviewer uses to vibe-check you.
+            </p>
+            <p>
+              It advertises the following
+              <a href="https://www.interviewcoder.co/help?section=undetectability">undetectability features</a
+              >:
+            </p>
+            <ul>
+              <li>Invisible to all screen-sharing software and screenshots.</li>
+              <li>
+                Window placement with arrow-keys/hotkeys to keep the app on top of your interview window,
+                thwarting any eye-tracking software that checks if you are looking elsewhere
+              </li>
+              <li>
+                Toggling the visibility of the window will not trigger a cursor focus change event, which some
+                platforms detect.
+              </li>
+            </ul>
+            <p>
+              It sounds like this can be achieved in a couple lines of code on both Windows and macOS. These
+              methods have been around for many years but I hadn’t come across them yet. The techniques are
+              quite simple and don&rsquo;t require any advanced functionality to implement.
+            </p>
+            <h3 id="windows">Windows</h3>
+            <p>
+              Windows offers multiple ways to capture screens. Modern tools like Zoom and Teams typically use
+              the
+              <a href="https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/desktop-dup-api"
+                >Desktop Duplication API</a
+              >
+              (part of DirectX) for efficient real-time screen sharing. Older methods like GDI&rsquo;s
+              <a href="https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-bitblt">BitBlt</a>
+              copy screen bitmaps but are less common today due to performance limitations.
+            </p>
+            <blockquote>
+              <p>
+                In the Old Times ™️, software using BitBlt captures often implemented custom diffing to
+                optimize data transfer, comparing frames manually to send only changed regions. The Desktop
+                Duplication API is more efficient because it handles diffing natively at the system level,
+                reducing overhead and providing hardware-accelerated change detection, unlike BitBlt&rsquo;s
+                manual, CPU-intensive approach.
+              </p>
+            </blockquote>
+            <p>
+              To hide windows from these capture methods, it sounds like we can use the
+              <a
+                href="https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity"
+                >SetWindowDisplayAffinity</a
+              >
+              API call. By applying the <code>WDA_EXCLUDEFROMCAPTURE</code> flag on a Window, it will be
+              removed from captured images.
+            </p>
+            <ul>
+              <li>
+                Since Windows 10 Version 2003 (build 10.0.19041), the
+                <code>SetWindowDisplayAffinity</code> API has been expanded to include a flag called
+                <code>WDA_EXCLUDEFROMCAPTURE</code> (<code>0x00000011</code>).
+              </li>
+            </ul>
+            <div class="highlight">
+              <pre
+                tabindex="0"
+                class="chroma"
+              ><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="nf">SetWindowDisplayAffinity</span><span class="p">(</span><span class="n">hwnd</span><span class="p">,</span> <span class="mh">0x00000011</span><span class="p">);</span> <span class="c1">// WDA_EXCLUDEFROMCAPTURE
+</span></span></span></code></pre>
+            </div>
+            <p>
+              Microsoft mentions that one use for this flag is for windows that show video recording controls,
+              excluding them from the capture. This makes sense, as applications like Zoom will hide their own
+              UI controls when recording or sharing the screen.
+            </p>
+            <h3 id="macos">macOS</h3>
+            <p>
+              On macOS, screen capturing is typically done using APIs like
+              <code>CGWindowListCreateImage</code> (now deprecated for
+              <a href="https://developer.apple.com/documentation/screencapturekit">ScreenCaptureKit</a>),
+              which can capture the entire screen or individual windows.
+            </p>
+            <p>
+              To hide a window from screen captures, we can set the NSWindow class’s setSharingType to
+              <a href="https://developer.apple.com/documentation/appkit/nswindow/sharingtype-swift.enum/none"
+                >NSWindowSharingTypeNone</a
+              >.
+            </p>
+            <div class="highlight">
+              <pre
+                tabindex="0"
+                class="chroma"
+              ><code class="language-swift" data-lang="swift"><span class="line"><span class="cl"><span class="n">window</span><span class="p">.</span><span class="n">sharingType</span> <span class="p">=</span> <span class="p">.</span><span class="kr">none</span>
+</span></span></code></pre>
+            </div>
+            <h2 id="demonstration">Demonstration</h2>
+            <p>
+              <a href="https://bear-images.sfo2.cdn.digitaloceanspaces.com/adamsvoboda/output.mp4"
+                >Watch Video</a
+              >
+            </p>
+            <p>
+              I asked Sonnet 3.7 to create me a cross-platform demo in Python using PyQt5. After iterating on
+              it a bit and toying with the way global hotkeys were implemented, I got a proof-of-concept
+              going.
+            </p>
+            <ul>
+              <li>
+                You can move the application&rsquo;s transparent window around using CMD+arrow keys, and you
+                can toggle it&rsquo;s visibility using CMD+B
+              </li>
+              <li>
+                The window is entirely hidden from Zoom and Microsoft Teams screen sharing, as well as
+                screenshot capture software on macOS.
+              </li>
+              <li>
+                Windows should be supported but I have NOT tested it, the key-binds are mapped to ALT instead
+                of CMD.
+              </li>
+              <li>
+                On macOS, if you are running this from the terminal (e.g. <code>python script.py</code>),
+                you&rsquo;ll have to add your terminal emulator to Accessibility under Privacy &amp; Security
+                (to allow the global hotkeys to function).
+              </li>
+            </ul>
+            <div class="highlight">
+              <pre
+                tabindex="0"
+                class="chroma"
+              ><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">$ pip install PyQt5 pynput pyobjc
+</span></span></code></pre>
+            </div>
+            <p><em>You don&rsquo;t need to install pyobjc if you are on Windows.</em></p>
+            <p>
+              <a href="https://gist.github.com/adamsvoboda/36c95f21c1f3943b94e3953312d121cc"
+                >window_shield.py</a
+              >
+            </p>
+            <div class="highlight">
+              <pre
+                tabindex="0"
+                class="chroma"
+              ><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">sys</span>
+</span></span><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">signal</span>
+</span></span><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">PyQt5</span> <span class="kn">import</span> <span class="n">QtCore</span><span class="p">,</span> <span class="n">QtWidgets</span><span class="p">,</span> <span class="n">QtGui</span>
+</span></span><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">ctypes</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Platform-specific screen capture protection</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span> <span class="o">==</span> <span class="s1">&#39;win32&#39;</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">    <span class="n">user32</span><span class="p">,</span> <span class="n">kernel32</span> <span class="o">=</span> <span class="n">ctypes</span><span class="o">.</span><span class="n">windll</span><span class="o">.</span><span class="n">user32</span><span class="p">,</span> <span class="n">ctypes</span><span class="o">.</span><span class="n">windll</span><span class="o">.</span><span class="n">kernel32</span>
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="nf">set_protection</span><span class="p">(</span><span class="n">window</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="n">result</span> <span class="o">=</span> <span class="n">user32</span><span class="o">.</span><span class="n">SetWindowDisplayAffinity</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">window</span><span class="o">.</span><span class="n">winId</span><span class="p">()),</span> <span class="mh">0x00000011</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="k">return</span> <span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="s2">&#34;Success&#34;</span><span class="p">)</span> <span class="k">if</span> <span class="n">result</span> <span class="k">else</span> <span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="sa">f</span><span class="s2">&#34;Error: </span><span class="si">{</span><span class="n">kernel32</span><span class="o">.</span><span class="n">GetLastError</span><span class="p">()</span><span class="si">}</span><span class="s2">&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="k">elif</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span> <span class="o">==</span> <span class="s1">&#39;darwin&#39;</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">    <span class="k">try</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">        <span class="kn">from</span> <span class="nn">Foundation</span> <span class="kn">import</span> <span class="n">NSBundle</span>
+</span></span><span class="line"><span class="cl">        <span class="kn">from</span> <span class="nn">Cocoa</span> <span class="kn">import</span> <span class="n">NSWindow</span><span class="p">,</span> <span class="n">NSWindowSharingNone</span>
+</span></span><span class="line"><span class="cl">        <span class="kn">from</span> <span class="nn">AppKit</span> <span class="kn">import</span> <span class="n">NSFloatingWindowLevel</span><span class="p">,</span> <span class="n">NSApp</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">        <span class="k">def</span> <span class="nf">set_protection</span><span class="p">(</span><span class="n">window</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">            <span class="k">try</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">                <span class="n">success</span> <span class="o">=</span> <span class="kc">False</span>
+</span></span><span class="line"><span class="cl">                <span class="k">for</span> <span class="n">nswindow</span> <span class="ow">in</span> <span class="n">NSApp</span><span class="o">.</span><span class="n">windows</span><span class="p">():</span>
+</span></span><span class="line"><span class="cl">                    <span class="k">try</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">                        <span class="n">nswindow</span><span class="o">.</span><span class="n">setSharingType_</span><span class="p">(</span><span class="n">NSWindowSharingNone</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">                        <span class="n">nswindow</span><span class="o">.</span><span class="n">setLevel_</span><span class="p">(</span><span class="n">NSFloatingWindowLevel</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">                        <span class="n">success</span> <span class="o">=</span> <span class="kc">True</span>
+</span></span><span class="line"><span class="cl">                    <span class="k">except</span><span class="p">:</span> <span class="k">pass</span>
+</span></span><span class="line"><span class="cl">                <span class="k">return</span> <span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="s2">&#34;Success&#34;</span><span class="p">)</span> <span class="k">if</span> <span class="n">success</span> <span class="k">else</span> <span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s2">&#34;Failed to protect window&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">                <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">        <span class="k">def</span> <span class="nf">set_protection</span><span class="p">(</span><span class="n">window</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">            <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">&#34;PyObjC not properly installed&#34;</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Import pynput for global hotkeys</span>
+</span></span><span class="line"><span class="cl"><span class="k">try</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">    <span class="kn">from</span> <span class="nn">pynput</span> <span class="kn">import</span> <span class="n">keyboard</span>
+</span></span><span class="line"><span class="cl">    <span class="n">pynput_available</span> <span class="o">=</span> <span class="kc">True</span>
+</span></span><span class="line"><span class="cl"><span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">    <span class="n">pynput_available</span> <span class="o">=</span> <span class="kc">False</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Thread-safe signal intermediary</span>
+</span></span><span class="line"><span class="cl"><span class="k">class</span> <span class="nc">HotkeySignals</span><span class="p">(</span><span class="n">QtCore</span><span class="o">.</span><span class="n">QObject</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">    <span class="n">move_signal</span> <span class="o">=</span> <span class="n">QtCore</span><span class="o">.</span><span class="n">pyqtSignal</span><span class="p">(</span><span class="nb">str</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="n">toggle_signal</span> <span class="o">=</span> <span class="n">QtCore</span><span class="o">.</span><span class="n">pyqtSignal</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">class</span> <span class="nc">MainWindow</span><span class="p">(</span><span class="n">QtWidgets</span><span class="o">.</span><span class="n">QWidget</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">        <span class="c1"># Setup window appearance</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">setAttribute</span><span class="p">(</span><span class="n">QtCore</span><span class="o">.</span><span class="n">Qt</span><span class="o">.</span><span class="n">WA_TranslucentBackground</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">setStyleSheet</span><span class="p">(</span><span class="s2">&#34;background-color: rgba(50, 50, 50, 180);&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">setWindowFlags</span><span class="p">(</span><span class="n">QtCore</span><span class="o">.</span><span class="n">Qt</span><span class="o">.</span><span class="n">FramelessWindowHint</span> <span class="o">|</span> <span class="n">QtCore</span><span class="o">.</span><span class="n">Qt</span><span class="o">.</span><span class="n">WindowStaysOnTopHint</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">setAttribute</span><span class="p">(</span><span class="n">QtCore</span><span class="o">.</span><span class="n">Qt</span><span class="o">.</span><span class="n">WA_ShowWithoutActivating</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">setGeometry</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="mi">300</span><span class="p">,</span> <span class="mi">200</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">move_step</span> <span class="o">=</span> <span class="mi">10</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">        <span class="c1"># Create UI</span>
+</span></span><span class="line"><span class="cl">        <span class="n">layout</span> <span class="o">=</span> <span class="n">QtWidgets</span><span class="o">.</span><span class="n">QVBoxLayout</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">status_label</span> <span class="o">=</span> <span class="n">QtWidgets</span><span class="o">.</span><span class="n">QLabel</span><span class="p">(</span><span class="s2">&#34;✓ Hidden from screen capture&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">status_label</span><span class="o">.</span><span class="n">setStyleSheet</span><span class="p">(</span><span class="s2">&#34;color: white; font-size: 14px; font-weight: bold;&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="n">layout</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">status_label</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">        <span class="n">modifier_key</span> <span class="o">=</span> <span class="s2">&#34;Alt&#34;</span> <span class="k">if</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span> <span class="o">==</span> <span class="s1">&#39;win32&#39;</span> <span class="k">else</span> <span class="s2">&#34;⌘&#34;</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">info_label</span> <span class="o">=</span> <span class="n">QtWidgets</span><span class="o">.</span><span class="n">QLabel</span><span class="p">(</span><span class="sa">f</span><span class="s2">&#34;</span><span class="si">{</span><span class="n">modifier_key</span><span class="si">}</span><span class="s2">+Arrow keys to move • </span><span class="si">{</span><span class="n">modifier_key</span><span class="si">}</span><span class="s2">+B to toggle visibility&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">info_label</span><span class="o">.</span><span class="n">setStyleSheet</span><span class="p">(</span><span class="s2">&#34;color: white;&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="n">layout</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">info_label</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">error_label</span> <span class="o">=</span> <span class="n">QtWidgets</span><span class="o">.</span><span class="n">QLabel</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">error_label</span><span class="o">.</span><span class="n">setStyleSheet</span><span class="p">(</span><span class="s2">&#34;color: red; font-size: 12px;&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">error_label</span><span class="o">.</span><span class="n">setWordWrap</span><span class="p">(</span><span class="kc">True</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">error_label</span><span class="o">.</span><span class="n">hide</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">        <span class="n">layout</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">error_label</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">setLayout</span><span class="p">(</span><span class="n">layout</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">        <span class="c1"># Enable mouse controls and setup hotkeys</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">setMouseTracking</span><span class="p">(</span><span class="kc">True</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">signals</span> <span class="o">=</span> <span class="n">HotkeySignals</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">signals</span><span class="o">.</span><span class="n">move_signal</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">move_window</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">signals</span><span class="o">.</span><span class="n">toggle_signal</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">toggle_visibility</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">setup_global_hotkeys</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="nf">setup_global_hotkeys</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="k">if</span> <span class="ow">not</span> <span class="n">pynput_available</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">error_label</span><span class="o">.</span><span class="n">setText</span><span class="p">(</span><span class="s2">&#34;Global hotkeys unavailable: install pynput package&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">error_label</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">            <span class="k">return</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">        <span class="k">try</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">modifier_key</span> <span class="o">=</span> <span class="n">keyboard</span><span class="o">.</span><span class="n">Key</span><span class="o">.</span><span class="n">alt</span> <span class="k">if</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span> <span class="o">==</span> <span class="s1">&#39;win32&#39;</span> <span class="k">else</span> <span class="n">keyboard</span><span class="o">.</span><span class="n">Key</span><span class="o">.</span><span class="n">cmd</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">pressed_keys</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">keyboard_listener</span> <span class="o">=</span> <span class="n">keyboard</span><span class="o">.</span><span class="n">Listener</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">                <span class="n">on_press</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">on_key_press</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">                <span class="n">on_release</span><span class="o">=</span><span class="k">lambda</span> <span class="n">key</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">pressed_keys</span><span class="o">.</span><span class="n">discard</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="ow">or</span> <span class="kc">True</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">                <span class="n">suppress</span><span class="o">=</span><span class="kc">False</span>
+</span></span><span class="line"><span class="cl">            <span class="p">)</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">keyboard_listener</span><span class="o">.</span><span class="n">start</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">        <span class="k">except</span><span class="p">:</span> <span class="k">pass</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="nf">mousePressEvent</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="k">if</span> <span class="n">event</span><span class="o">.</span><span class="n">button</span><span class="p">()</span> <span class="o">==</span> <span class="n">QtCore</span><span class="o">.</span><span class="n">Qt</span><span class="o">.</span><span class="n">RightButton</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">toggle_visibility</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">        <span class="k">elif</span> <span class="n">event</span><span class="o">.</span><span class="n">button</span><span class="p">()</span> <span class="o">==</span> <span class="n">QtCore</span><span class="o">.</span><span class="n">Qt</span><span class="o">.</span><span class="n">LeftButton</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">drag_position</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">globalPos</span><span class="p">()</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">frameGeometry</span><span class="p">()</span><span class="o">.</span><span class="n">topLeft</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="nf">mouseMoveEvent</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s1">&#39;drag_position&#39;</span><span class="p">)</span> <span class="ow">and</span> <span class="n">event</span><span class="o">.</span><span class="n">buttons</span><span class="p">()</span> <span class="o">==</span> <span class="n">QtCore</span><span class="o">.</span><span class="n">Qt</span><span class="o">.</span><span class="n">LeftButton</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">move</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">globalPos</span><span class="p">()</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">drag_position</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="nf">on_key_press</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="k">try</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">            <span class="k">if</span> <span class="n">key</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span> <span class="k">return</span> <span class="kc">True</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">pressed_keys</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;&#32;&#32;&#32;&#32;&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">modifier_key</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">pressed_keys</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">                <span class="k">if</span> <span class="n">keyboard</span><span class="o">.</span><span class="n">Key</span><span class="o">.</span><span class="n">left</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">pressed_keys</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">                    <span class="bp">self</span><span class="o">.</span><span class="n">signals</span><span class="o">.</span><span class="n">move_signal</span><span class="o">.</span><span class="n">emit</span><span class="p">(</span><span class="s2">&#34;left&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">                <span class="k">elif</span> <span class="n">keyboard</span><span class="o">.</span><span class="n">Key</span><span class="o">.</span><span class="n">right</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">pressed_keys</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">                    <span class="bp">self</span><span class="o">.</span><span class="n">signals</span><span class="o">.</span><span class="n">move_signal</span><span class="o">.</span><span class="n">emit</span><span class="p">(</span><span class="s2">&#34;right&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">                <span class="k">elif</span> <span class="n">keyboard</span><span class="o">.</span><span class="n">Key</span><span class="o">.</span><span class="n">up</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">pressed_keys</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">                    <span class="bp">self</span><span class="o">.</span><span class="n">signals</span><span class="o">.</span><span class="n">move_signal</span><span class="o">.</span><span class="n">emit</span><span class="p">(</span><span class="s2">&#34;up&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">                <span class="k">elif</span> <span class="n">keyboard</span><span class="o">.</span><span class="n">Key</span><span class="o">.</span><span class="n">down</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">pressed_keys</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">                    <span class="bp">self</span><span class="o">.</span><span class="n">signals</span><span class="o">.</span><span class="n">move_signal</span><span class="o">.</span><span class="n">emit</span><span class="p">(</span><span class="s2">&#34;down&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">                <span class="c1"># Check for B key</span>
+</span></span><span class="line"><span class="cl">                <span class="k">elif</span> <span class="nb">any</span><span class="p">((</span><span class="nb">hasattr</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="s1">&#39;char&#39;</span><span class="p">)</span> <span class="ow">and</span> <span class="n">k</span><span class="o">.</span><span class="n">char</span> <span class="o">==</span> <span class="s1">&#39;b&#39;</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">str</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">&#34;&#39;b&#39;&#34;</span><span class="p">,</span> <span class="s2">&#34;key.b&#34;</span><span class="p">]</span>&#32;
+</span></span><span class="line"><span class="cl">                         <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">pressed_keys</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">                    <span class="bp">self</span><span class="o">.</span><span class="n">signals</span><span class="o">.</span><span class="n">toggle_signal</span><span class="o">.</span><span class="n">emit</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">        <span class="k">except</span><span class="p">:</span> <span class="k">pass</span>
+</span></span><span class="line"><span class="cl">        <span class="k">return</span> <span class="kc">True</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="nf">move_window</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">direction</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="n">delta</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&#34;left&#34;</span><span class="p">:</span> <span class="p">(</span><span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">move_step</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">                <span class="s2">&#34;right&#34;</span><span class="p">:</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">move_step</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">                <span class="s2">&#34;up&#34;</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">move_step</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">                <span class="s2">&#34;down&#34;</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">move_step</span><span class="p">)}</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">direction</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">move</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">pos</span><span class="p">()</span> <span class="o">+</span> <span class="n">QtCore</span><span class="o">.</span><span class="n">QPoint</span><span class="p">(</span><span class="o">*</span><span class="n">delta</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="nf">toggle_visibility</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">isVisible</span><span class="p">():</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">hide</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">        <span class="k">else</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">            <span class="n">flags</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">windowFlags</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">setVisible</span><span class="p">(</span><span class="kc">True</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">setWindowFlags</span><span class="p">(</span><span class="n">flags</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="nf">showEvent</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="n">success</span><span class="p">,</span> <span class="n">message</span> <span class="o">=</span> <span class="n">set_protection</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">        <span class="k">if</span> <span class="n">success</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">status_label</span><span class="o">.</span><span class="n">setText</span><span class="p">(</span><span class="s2">&#34;✓ Hidden from screen capture&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">status_label</span><span class="o">.</span><span class="n">setStyleSheet</span><span class="p">(</span><span class="s2">&#34;color: white; font-size: 14px; font-weight: bold;&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">error_label</span><span class="o">.</span><span class="n">hide</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">        <span class="k">else</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">status_label</span><span class="o">.</span><span class="n">setText</span><span class="p">(</span><span class="s2">&#34;✗ Not hidden from screen capture&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">status_label</span><span class="o">.</span><span class="n">setStyleSheet</span><span class="p">(</span><span class="s2">&#34;color: red; font-size: 14px; font-weight: bold;&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">error_label</span><span class="o">.</span><span class="n">setText</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">error_label</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="nf">closeEvent</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s1">&#39;keyboard_listener&#39;</span><span class="p">)</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">keyboard_listener</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">            <span class="k">try</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">keyboard_listener</span><span class="o">.</span><span class="n">stop</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">            <span class="k">except</span><span class="p">:</span> <span class="k">pass</span>
+</span></span><span class="line"><span class="cl">        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">closeEvent</span><span class="p">(</span><span class="n">event</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">def</span> <span class="nf">signal_handler</span><span class="p">(</span><span class="n">sig</span><span class="p">,</span> <span class="n">frame</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">    <span class="s2">&#34;&#34;&#34;Handle Ctrl+C to gracefully quit the application&#34;&#34;&#34;</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="n">QtWidgets</span><span class="o">.</span><span class="n">QApplication</span><span class="o">.</span><span class="n">instance</span><span class="p">():</span>
+</span></span><span class="line"><span class="cl">        <span class="n">QtWidgets</span><span class="o">.</span><span class="n">QApplication</span><span class="o">.</span><span class="n">instance</span><span class="p">()</span><span class="o">.</span><span class="n">quit</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">&#34;__main__&#34;</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># Set up signal handler for Ctrl+C</span>
+</span></span><span class="line"><span class="cl">    <span class="n">signal</span><span class="o">.</span><span class="n">signal</span><span class="p">(</span><span class="n">signal</span><span class="o">.</span><span class="n">SIGINT</span><span class="p">,</span> <span class="n">signal_handler</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">    <span class="n">app</span> <span class="o">=</span> <span class="n">QtWidgets</span><span class="o">.</span><span class="n">QApplication</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="n">window</span> <span class="o">=</span> <span class="n">MainWindow</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">    <span class="n">window</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">    <span class="c1"># This allows Ctrl+C processing in the main loop</span>
+</span></span><span class="line"><span class="cl">    <span class="n">timer</span> <span class="o">=</span> <span class="n">QtCore</span><span class="o">.</span><span class="n">QTimer</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">    <span class="n">timer</span><span class="o">.</span><span class="n">start</span><span class="p">(</span><span class="mi">100</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="n">timer</span><span class="o">.</span><span class="n">timeout</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="kc">None</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">&#32;&#32;&#32;&#32;
+</span></span><span class="line"><span class="cl">    <span class="n">sys</span><span class="o">.</span><span class="n">exit</span><span class="p">(</span><span class="n">app</span><span class="o">.</span><span class="n">exec_</span><span class="p">())</span>
+</span></span></code></pre>
+            </div>
+            <h3 id="caveats--ideas">Caveats &amp; Ideas</h3>
+            <p>
+              For software such as Zoom, it seems important to enable the “Advanced capture with window
+              filtering” option the
+              <a href="https://support.zoom.com/hc/en/article?id=zm_kb&amp;sysparm_article=KB0063824"
+                >Screen Capture settings</a
+              >. This is also mentioned on the
+              <a href="https://www.interviewcoder.co/help?section=shows-when-sharing"
+                >Interview Coder Help page</a
+              >.
+            </p>
+            <blockquote>
+              <p>
+                Advanced capture with window filtering: This method will share your screen, include motion
+                detection (when you move a window or play a movie), and will not show windows from the Zoom
+                desktop app.
+              </p>
+            </blockquote>
+            <p>
+              I’m not sure what this is doing behind the scenes, but it seems like it may be filtering based
+              on the flag we set above. There is also the “Legacy/Previous operating systems” option which may
+              fall back to older GDI-based methods that respect this flag.
+            </p>
+            <ul>
+              <li>
+                This isn’t foolproof. DirectX, kernel-level captures, or GPU frame grabs might still see you.
+              </li>
+              <li>
+                I was able to capture the hidden window using QuickTime&rsquo;s screen recorder, which is how
+                I made the demonstration video above.
+              </li>
+              <li>
+                If capture software tries to evade this somehow, one might consider injecting code directly
+                into the capture software’s process to see if it ignores windows based on process filtering?
+              </li>
+            </ul>
+            <p>
+              If you wanted to extend this into your own Interview Coder style software, you would need to add
+              the following:
+            </p>
+            <ul>
+              <li>OpenAPI support for OpenAI/Claude LLMs</li>
+              <li>A hotkey to capture screenshots and add them to the context of the chat.</li>
+              <li>
+                A prompt template to ask the LLM of your choice to read the problem in the screenshot and
+                output code in whatever language you want, along with &ldquo;thoughts&rdquo; you can read
+                aloud to the interviewer and anything else you want included.
+              </li>
+              <li>
+                Code to ship the images + prompt to the LLM and return the output in the transparent window.
+              </li>
+            </ul>
+            <h3 id="references">References</h3>
+            <ul>
+              <li>
+                <a href="https://developer.apple.com/videos/play/wwdc2023/10136/?time=586"
+                  >What’s new in ScreenCaptureKit - Apple WWDC</a
+                >
+              </li>
+              <li>
+                <a href="https://stackoverflow.com/a/27728481"
+                  >What does kCGWindowSharingState actually do? - Stack Overflow</a
+                >
+              </li>
+              <li>
+                <a href="https://developer.apple.com/documentation/appkit/nswindow/sharingtype-swift.enum"
+                  >NSWindow SharingType - Apple Developer Documentation</a
+                >
+              </li>
+              <li>
+                <a
+                  href="https://developer.apple.com/documentation/coregraphics/cgwindowlistcreateimage(_:_:_:_:)"
+                  >CGWindowListCreateImage - Apple Developer Documentation</a
+                >
+              </li>
+              <li>
+                <a href="https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/desktop-dup-api"
+                  >Desktop Duplication API - MSDN</a
+                >
+              </li>
+              <li>
+                <a href="https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-bitblt"
+                  >BitBlt API - MSDN</a
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
+        <nav class="adjacent" aria-label="More posts">
+          <a href="/demystifying-edr-ozsec-2022-presentation/" rel="prev"
+            ><span>Older</span>Demystifying Endpoint Detection and Response (Conference Talk)</a
+          >
+        </nav>
+      </article>
+      <section class="comments" id="comments">
+        <script
+          src="https://giscus.app/client.js"
+          data-repo="adamsvoboda/adamsvoboda.net"
+          data-repo-id="R_kgDOR-dD0Q"
+          data-category="Announcements"
+          data-category-id="DIC_kwDOR-dD0c4C6ojv"
+          data-mapping="pathname"
+          data-strict="1"
+          data-reactions-enabled="1"
+          data-emit-metadata="0"
+          data-input-position="top"
+          data-theme="light"
+          data-lang="en"
+          crossorigin="anonymous"
+          async
+        ></script>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <p>&copy; 2026 Adam Svoboda</p>
+      </div>
+    </footer>
+    <script defer src="/assets/site.js"></script>
+    <script
+      defer
+      src="https://static.cloudflareinsights.com/beacon.min.js"
+      data-cf-beacon='{"token": "fe488175fd384df5ab75dc87fb6435c3"}'
+    ></script>
+  </body>
+</html>

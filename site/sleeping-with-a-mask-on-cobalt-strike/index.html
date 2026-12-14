@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <script>
+      (function () {
+        var t = localStorage.getItem("theme");
+        if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", t);
+      })();
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sleeping with a Mask On (Cobalt Strike) · Adam Svoboda</title>
+    <meta
+      name="description"
+      content="In Cobalt Strike 4.4, Sleep Mask Kit was released to help operators customize the encryption algorithm used to obfuscate the data and strings within beacon&rsquo;s memory. By default it uses a 13-byte XOR key, however this key size easily changed by modifying a single variable and rebuilding the Sleep Mask Kit. If you want to get even more creative, you can change the algorithm entirely."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Lora:ital,wght@0,400..600;1,400..600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/assets/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="site-title">Adam Svoboda</a>
+        <nav class="site-nav">
+          <a href="/archive/">Archive</a>
+          <button id="theme-toggle" aria-label="Toggle dark mode" title="Toggle theme">◐</button>
+        </nav>
+      </div>
+    </header>
+    <main class="container">
+      <article>
+        <div class="content-with-toc">
+          <header class="post-header">
+            <h1>Sleeping with a Mask On (Cobalt Strike)</h1>
+            <div class="post-meta">
+              <time datetime="2021-08-06">August 6, 2021</time>
+            </div>
+          </header>
+          <details class="toc" open>
+            <summary>On this page</summary>
+            <nav aria-label="Table of contents">
+              <a href="#mask-off">Mask Off</a>
+              <a href="#heading">**** it, Mask On</a>
+              <a href="#customizing-sleep-mask-kit">Customizing Sleep Mask Kit</a>
+              <a href="#references">References</a>
+              <a href="#comments">Comments</a>
+            </nav>
+          </details>
+          <div class="post-body">
+            <p>
+              In Cobalt Strike 4.4, Sleep Mask Kit was released to help operators customize the encryption
+              algorithm used to obfuscate the data and strings within beacon&rsquo;s memory. By default it
+              uses a 13-byte XOR key, however this key size easily changed by modifying a single variable and
+              rebuilding the Sleep Mask Kit. If you want to get even more creative, you can change the
+              algorithm entirely.
+            </p>
+            <p>
+              I haven&rsquo;t seen much information on this topic yet so I wanted to put together a very
+              simple post that will show you how to hunt for beacons in-memory and change the default
+              sleep_mask encryption behavior! Huge shoutout to the research done by Elastic at this post,
+              whose tactics I borrow heavily from:
+              <a href="https://www.elastic.co/blog/detecting-cobalt-strike-with-memory-signatures"
+                >Detecting Cobalt Strike with Memory Signatures</a
+              >.
+            </p>
+            <h1 id="mask-off">Mask Off</h1>
+            <p>
+              Out-of-the-box, Cobalt Strike (as of 4.4) does not use <code>sleep_mask</code> to encrypt the
+              beacon payload in-memory. We can prove that with the following exercise:
+            </p>
+            <p>
+              First, let&rsquo;s spin up a teamserver using the default profile (no custom profile specified),
+              generate a stageless x64 binary and execute it on our Windows 10 machine.
+            </p>
+            <p>
+              I&rsquo;m going to inject this beacon into a <code>notepad.exe</code> process as an easy
+              example:
+            </p>
+            <p><img src="/assets/images/sleepmask_1.webp" alt="" /></p>
+            <p>
+              Let&rsquo;s find our beacon in-memory. Taking a hint from the
+              <a href="https://www.elastic.co/blog/detecting-cobalt-strike-with-memory-signatures"
+                >great article by Elastic Security</a
+              >
+              we can track this down by looking for calls to SleepEx from running threads within the process
+              our beacon was injected into.
+            </p>
+            <p><img src="/assets/images/sleepmask_2.webp" alt="" /></p>
+            <p>
+              We can copy the offset directly under that at <code>0x1a0ffcecd9f</code> and look for it in the
+              Memory tab of Process Hacker:
+            </p>
+            <p><img src="/assets/images/sleepmask_3.webp" alt="" /></p>
+            <p>
+              Scrolling through this memory region we can see our entire beacon unencrypted in memory. Not
+              good OPSEC!
+            </p>
+            <p><img src="/assets/images/sleepmask_4.webp" alt="" /></p>
+            <h1 id="heading"><a href="https://www.youtube.com/watch?v=xvZqHgFz51I">**** it, Mask On</a></h1>
+            <p>
+              Let&rsquo;s repeat the process using a C2 profile that specifics the
+              <code>sleep_mask</code> command, among a few others&hellip;
+            </p>
+            <p>
+              We&rsquo;ll be using the
+              <a
+                href="https://github.com/Cobalt-Strike/Malleable-C2-Profiles/blob/master/normal/reference.profile"
+                >reference profile located here</a
+              >, but making a few changes&hellip;
+            </p>
+            <div class="highlight">
+              <pre
+                tabindex="0"
+                class="chroma"
+              ><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="c1"># Obfuscate Beacon, in-memory, prior to sleeping</span>
+</span></span><span class="line"><span class="cl"><span class="nb">set</span> <span class="n">sleep_mask</span> <span class="s2">&#34;true&#34;</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># The size of memory beacon will allocate in our target process (500KB)</span>
+</span></span><span class="line"><span class="cl"><span class="nb">set</span> <span class="n">image_size_x64</span> <span class="s2">&#34;500000&#34;</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Mark the memory region as RWX</span>
+</span></span><span class="line"><span class="cl"><span class="nb">set</span> <span class="n">userwx</span> <span class="s2">&#34;true&#34;</span><span class="p">;</span>
+</span></span></code></pre>
+            </div>
+            <p>
+              We are enabling the <code>sleep_mask</code> function using Cobalt Strike&rsquo;s default sleep
+              masking algorithm, and also setting the memory region size to 500KB and marking that region as
+              RWX, the latter two just make it easier to find in Process Hacker for research.
+            </p>
+            <p>
+              Repeating the steps above to deploy our beacon and inject it into a process, we can now track
+              down the memory region of our beacon by using Process Hacker to look for a memory region size of
+              roughly 500KB that&rsquo;s marked as RWX.
+            </p>
+            <p><img src="/assets/images/sleepmask_5.webp" alt="" /></p>
+            <p>
+              <em>Injecting our <code>sleep_mask</code> payload into an instance of notepad.exe</em>
+            </p>
+            <p><img src="/assets/images/sleepmask_6.webp" alt="" /></p>
+            <p>
+              <em>Check the running threads to see any calls to <code>SleepEx</code></em>
+            </p>
+            <p>
+              Let&rsquo;s check out the memory tab of <code>notepad.exe</code> and look for a ~500KB map with
+              RWX protection at <code>0x1b6a834bd51</code>
+            </p>
+            <p><img src="/assets/images/sleepmask_7.webp" alt="" /></p>
+            <p><em>Bingo. Our beacon in memory.</em></p>
+            <p><img src="/assets/images/sleepmask_8.webp" alt="" /></p>
+            <p><em>It&rsquo;s all XOR&rsquo;d up!</em></p>
+            <p>
+              Reading the memory in Process Hacker, we can now see that it&rsquo;s strings and data are
+              obfuscated. By default (as of CS 4.2+), the obfuscation is using XOR with a 13 byte key.
+            </p>
+            <p>
+              If we set the beacon to interactive mode using <code>sleep 0</code> and then Re-read the memory
+              in Process Hacker we will see the fully unencrypted beacon:
+            </p>
+            <p><img src="/assets/images/sleepmask_9.webp" alt="" /></p>
+            <p>
+              You may have to click on Re-read several times until you see the decrypted beacon, because after
+              every C2 check-in it will re-encrypt the data and strings.
+            </p>
+            <p><img src="/assets/images/sleepmask_10.webp" alt="" /></p>
+            <p><em>Ta-da!</em></p>
+            <h1 id="customizing-sleep-mask-kit">Customizing Sleep Mask Kit</h1>
+            <p>
+              Let&rsquo;s have a look at Elastic&rsquo;s CS 4.2 beacon yara rule for the xor deobfuscation
+              algorithm:
+            </p>
+            <div class="highlight">
+              <pre
+                tabindex="0"
+                class="chroma"
+              ><code class="language-fallback" data-lang="fallback"><span class="line"><span class="cl">rule cobaltstrike_beacon_4_2_decrypt
+</span></span><span class="line"><span class="cl">{
+</span></span><span class="line"><span class="cl">meta:
+</span></span><span class="line"><span class="cl">    author = &#34;Elastic&#34;
+</span></span><span class="line"><span class="cl">    description = &#34;Identifies deobfuscation routine used in Cobalt Strike Beacon DLL version 4.2.&#34;
+</span></span><span class="line"><span class="cl">strings:
+</span></span><span class="line"><span class="cl">    $a_x64 = {4C 8B 53 08 45 8B 0A 45 8B 5A 04 4D 8D 52 08 45 85 C9 75 05 45 85 DB 74 33 45 3B CB 73 E6 49 8B F9 4C 8B 03}
+</span></span><span class="line"><span class="cl">    $a_x86 = {8B 46 04 8B 08 8B 50 04 83 C0 08 89 55 08 89 45 0C 85 C9 75 04 85 D2 74 23 3B CA 73 E6 8B 06 8D 3C 08 33 D2}
+</span></span><span class="line"><span class="cl">condition:
+</span></span><span class="line"><span class="cl">     any of them
+</span></span><span class="line"><span class="cl">}
+</span></span></code></pre>
+            </div>
+            <p><img src="/assets/images/sleepmask_11.webp" alt="" /></p>
+            <p>
+              <em
+                >The default deobfuscation routine the yara rule checks for, present in a memory-dump of our
+                masked beacon.</em
+              >
+            </p>
+            <p>
+              Running this yara rule quickly reveals that we have a CS beacon running in our
+              <code>notepad.exe</code> process at PID <code>5724</code>!
+            </p>
+            <p><img src="/assets/images/sleepmask_12.webp" alt="" /></p>
+            <p>
+              <em
+                >We also got a detection for PID 10264, which is our instance of Process Hacker with the
+                beacon&rsquo;s memory browser open.</em
+              >
+            </p>
+            <blockquote>
+              <p>
+                Now that Sleep Mask Kit lets us compile the sleep mask algorithm as a BOF, simply compiling
+                the defaults with the 13-byte xor key will evade this yara rule since the static byte
+                signature has changed.
+              </p>
+            </blockquote>
+            <p>
+              To customize and build your own Sleep Mask Kit, open Cobalt Strike, navigate to Help -&gt;
+              Arsenal and download the Sleep Mask Kit.
+            </p>
+            <p>
+              You&rsquo;ll see files that allow you to change the sleep mask behavior for HTTP beacons, TCP
+              beacons and SMB beacons. We&rsquo;ll focus on <code>sleepmask.c</code> for now. Since this code
+              is only for licensed customers of Cobalt Strike, I won&rsquo;t be revealing too much of it in
+              this post, but you will see the XOR encryption algorithm in the
+              <code>sleep_mask</code> function, and the default size is defined at the top of the file:
+            </p>
+            <div class="highlight">
+              <pre
+                tabindex="0"
+                class="chroma"
+              ><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="cp">#define MASK_SIZE 13
+</span></span></span></code></pre>
+            </div>
+            <p><img src="/assets/images/sleepmask_13.webp" alt="" /></p>
+            <p><em>Check the mask size and rebuild!</em></p>
+            <p>
+              In my example, I changed the <code>MASK_SIZE</code> to <code>8</code>. We can now tell Cobalt
+              Strike to use our new sleep mask BOFs by importing the <code>sleepmask.cna</code> file generated
+              by <code>build.sh</code> (Cobalt Strike -&gt; Script Manager -&gt; Load).
+            </p>
+            <p>
+              Deploy a new beacon, inject it into another process, and run the yara rule signature scan just
+              for fun:
+            </p>
+            <p><img src="/assets/images/sleepmask_14.webp" alt="" /></p>
+            <p><img src="/assets/images/sleepmask_15.webp" alt="" /></p>
+            <p><em>👻</em></p>
+            <p>
+              This was just a basic example to show you the tactics necessary to find your beacon in-memory,
+              and make a super simple change to Sleep Mask Kit that might aid in any static evasion
+              techniques.
+            </p>
+            <p>
+              Detecting the changes we made are very trivial, but they were also trivial changes to make as an
+              operator. In the future, I look forward to discussing sleep mask in more detail, as well as
+              seeing what the community comes up with.
+            </p>
+            <h2 id="references">References</h2>
+            <ul>
+              <li>
+                <a href="https://www.elastic.co/blog/detecting-cobalt-strike-with-memory-signatures"
+                  >Detecting Cobalt Strike with Memory Signatures</a
+                >
+              </li>
+              <li><a href="https://www.youtube.com/watch?v=AV4XjxYe4GM">Obfuscate and Sleep</a></li>
+              <li><a href="https://www.cobaltstrike.com/help-sleep-mask-kit">Sleep Mask Kit</a></li>
+            </ul>
+          </div>
+        </div>
+        <nav class="adjacent" aria-label="More posts">
+          <a href="/evading-edr-in-15-minutes-with-scarecrow/" rel="prev"
+            ><span>Older</span>Evading EDR in 15 Minutes with ScareCrow</a
+          ><a href="/password-cracking-in-the-cloud-with-hashcat-and-vastai/" rel="next"
+            ><span>Newer</span>Password Cracking in the Cloud with Hashcat and Vast.ai</a
+          >
+        </nav>
+      </article>
+      <section class="comments" id="comments">
+        <script
+          src="https://giscus.app/client.js"
+          data-repo="adamsvoboda/adamsvoboda.net"
+          data-repo-id="R_kgDOR-dD0Q"
+          data-category="Announcements"
+          data-category-id="DIC_kwDOR-dD0c4C6ojv"
+          data-mapping="pathname"
+          data-strict="1"
+          data-reactions-enabled="1"
+          data-emit-metadata="0"
+          data-input-position="top"
+          data-theme="light"
+          data-lang="en"
+          crossorigin="anonymous"
+          async
+        ></script>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <p>&copy; 2026 Adam Svoboda</p>
+      </div>
+    </footer>
+    <script defer src="/assets/site.js"></script>
+    <script
+      defer
+      src="https://static.cloudflareinsights.com/beacon.min.js"
+      data-cf-beacon='{"token": "fe488175fd384df5ab75dc87fb6435c3"}'
+    ></script>
+  </body>
+</html>

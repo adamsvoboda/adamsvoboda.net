@@ -1,26 +1,9 @@
-// Theme toggle + giscus sync
 document.getElementById("theme-toggle").addEventListener("click", function () {
   var html = document.documentElement;
   var current = html.getAttribute("data-theme");
   var next = current === "dark" ? "light" : "dark";
   html.setAttribute("data-theme", next);
   localStorage.setItem("theme", next);
-  setGiscusTheme(next);
-});
-
-function setGiscusTheme(theme) {
-  var iframe = document.querySelector("iframe.giscus-frame");
-  if (iframe) {
-    iframe.contentWindow.postMessage({ giscus: { setConfig: { theme: theme } } }, "https://giscus.app");
-  }
-}
-
-// Set giscus theme after iframe loads
-window.addEventListener("message", function (event) {
-  if (event.origin !== "https://giscus.app") return;
-  if (!(typeof event.data === "object" && event.data.giscus)) return;
-  var theme = document.documentElement.getAttribute("data-theme") || "light";
-  setGiscusTheme(theme);
 });
 
 // Use the same section links in the sidebar and the mobile disclosure.
